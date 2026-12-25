@@ -418,36 +418,13 @@ if ($Install) {
         Write-Warning "配置 LoopbackExempt 失败: $($_.Exception.Message)"
     }
 
-    # 检查/写入 CS2 GSI 配置
+    # Use the same Steam discovery and saved service port as the release installer.
     try {
-        $steamReg = Get-ItemProperty -Path "HKCU:\Software\Valve\Steam" -ErrorAction SilentlyContinue
-        $steamPath = if ($steamReg -and $steamReg.SteamPath) { $steamReg.SteamPath -replace "/", "\" } else { "${env:ProgramFiles(x86)}\Steam" }
-        $vdfPath = Join-Path $steamPath "steamapps\libraryfolders.vdf"
-        $libraries = @($steamPath)
-        if (Test-Path $vdfPath) {
-            foreach ($line in (Get-Content $vdfPath)) {
-                if ($line -match '^\s*"path"\s+"([^"]+)"') {
-                    $p = $matches[1] -replace "\\\\", "\"
-                    if (Test-Path $p) { $libraries += $p }
-                }
-            }
-        }
-
-        $cs2CfgWritten = $false
-        foreach ($lib in $libraries) {
-            $cfgDir = Join-Path $lib "steamapps\common\Counter-Strike Global Offensive\game\csgo\cfg"
-            if (Test-Path $cfgDir) {
-                $gsiSource = Join-Path $ServiceRoot "gsi\gamestate_integration_killconfirm.cfg"
-                if (Test-Path $gsiSource) {
-                    Copy-Item -LiteralPath $gsiSource -Destination (Join-Path $cfgDir "gamestate_integration_killconfirm.cfg") -Force
-                    Write-Host " [√] CS2 GSI 配置文件已写入: $cfgDir" -ForegroundColor Green
-                    $cs2CfgWritten = $true
-                    break
-                }
-            }
-        }
-        if (-not $cs2CfgWritten) {
-            Write-Host " [i] 未检测到 CS2 cfg 目录，可在插件设置界面手动写入 GSI 配置" -ForegroundColor DarkGray
+        & {
+            . (Join-Path $PSScriptRoot "Installer\Scripts\Install\Cs2.ps1")
+            function Write-InstallLog($Message) { Write-Host $Message }
+            function Add-InstallResult($Status, $Item, $Detail) { Write-Host "$Item - $Detail" }
+            Install-Cs2GsiConfig -GsiOnly
         }
     }
     catch {

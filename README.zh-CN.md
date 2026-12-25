@@ -89,7 +89,9 @@ Game Bar 小组件支持游戏的独占全屏模式；若游戏内未显示悬�
 http://127.0.0.1:10087/
 ```
 
-安装器会尝试自动放置 `gamestate_integration_killconfirm.cfg`。手动安装位置为：
+安装器会尝试自动放置 `gamestate_integration_killconfirm.cfg`。在高级设置的「本地服务端口」页点击「重新检测」，查看每个 Steam 安装目录的 CFG 与服务端口。「一键配置 CS2 和 Legacy」会补齐缺失文件、更新端口不一致的标准模板，跳过自定义文件。非 Steam 目录继续使用小组件的单游戏目录选择。更新后重启对应游戏，无需重启独立服。
+
+手动安装位置为：
 
 ```text
 <CS2 根目录>\game\csgo\cfg\gamestate_integration_killconfirm.cfg

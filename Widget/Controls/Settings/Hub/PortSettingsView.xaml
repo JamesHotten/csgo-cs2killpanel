@@ -400,6 +400,16 @@
                         </Grid>
                     </Border>
 
+                    <Border Style="{StaticResource FluentSettingsCardStyle}">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="CS2 / CS:GO Legacy · Steam GSI CFG" Style="{StaticResource FluentCardTitleStyle}" />
+                            <TextBlock x:Name="CfgReport" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                       Style="{StaticResource FluentCardDescriptionStyle}" />
+                            <Button x:Name="RepairCfgButton" Click="OnRepairCfgClick" IsEnabled="False"
+                                    Style="{StaticResource FluentPrimaryButtonStyle}" />
+                        </StackPanel>
+                    </Border>
+
                     <!-- SettingsCard: Connection Probe Status -->
                     <Border Style="{StaticResource FluentSettingsCardStyle}">
                         <StackPanel Spacing="8">

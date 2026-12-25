@@ -47,9 +47,8 @@ impl PackManifest {
         if ctx.is_grenade_kill && (single_kill || ctx.grenade_priority) && has("grenade") {
             return Some("grenade".into());
         }
+        // Round position alone is not a headshot. Keep the same tier as the icon.
         let is_wanfumodi = ctx.is_headshot
-            || ctx.is_first_kill
-            || ctx.is_last_kill
             || kind.eq_ignore_ascii_case("revenge")
             || kind.eq_ignore_ascii_case("lol_revenge")
             || kind.eq_ignore_ascii_case("lol_ace");

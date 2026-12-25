@@ -22,7 +22,7 @@ const DISCOVERY_INTERVAL: Duration = Duration::from_secs(2);
 #[derive(Default)]
 struct TailState {
     offset: u64,
-    pending: String,
+    pending: Vec<u8>,
     initialized: bool,
 }
 
@@ -142,7 +142,7 @@ fn discover_bridge_logs(tails: &mut HashMap<PathBuf, TailState>) {
             path,
             TailState {
                 offset,
-                pending: String::new(),
+                pending: Vec::new(),
                 initialized,
             },
         );
@@ -217,15 +217,7 @@ fn read_appended_lines(path: &Path, tail: &mut TailState) -> Vec<String> {
         return Vec::new();
     }
     tail.offset += bytes.len() as u64;
-    tail.pending.push_str(&String::from_utf8_lossy(&bytes));
-
-    let mut lines = Vec::new();
-    while let Some(newline) = tail.pending.find('\n') {
-        let line = tail.pending[..newline].trim_end_matches('\r').to_string();
-        tail.pending.drain(..=newline);
-        lines.push(line);
-    }
-    lines
+    super::append_log_lines(&mut tail.pending, &bytes)
 }
 
 fn parse_controlled_death(line: &str) -> Option<ControlledDeath> {
@@ -629,7 +621,7 @@ mod tests {
         fs::write(&path, "old\n").unwrap();
         let mut tail = TailState {
             offset: fs::metadata(&path).unwrap().len(),
-            pending: String::new(),
+            pending: Vec::new(),
             initialized: true,
         };
         assert!(read_appended_lines(&path, &mut tail).is_empty());
@@ -640,7 +632,15 @@ mod tests {
         )
         .unwrap();
         assert_eq!(read_appended_lines(&path, &mut tail), vec!["new"]);
+        let mut log = fs::OpenOptions::new().append(true).open(&path).unwrap();
+        let data = "玩家\r\nnext\n".as_bytes();
+        log.write_all(&data[..1]).unwrap();
+        assert!(read_appended_lines(&path, &mut tail).is_empty());
+        log.write_all(&data[1..]).unwrap();
+        let result = read_appended_lines(&path, &mut tail);
+        drop(log);
         fs::remove_dir_all(folder).unwrap();
+        assert_eq!(result, ["玩家", "next"]);
     }
 
     #[test]

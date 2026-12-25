@@ -79,7 +79,7 @@ namespace KillConfirmGameBar.Controls.GameStyles
             AdvancedEffectsPanelSupport.ApplyCombatHeader(CombatGameLogo, TitleText, isChinese);
 
             HintText.Text = isChinese
-                ? "原版 Spine 骨骼动画与原版语音：首破至七破、8 杀以上（神威震乾坤）、爆头（神医妙手）、刀杀（青囊济世）、手雷（破敌）。"
+                ? "普通击杀按连杀数播报：首破至七破，8 杀及以上为神威震乾坤。爆头为万夫莫敌，刀杀为神医妙手，雷杀为青囊济世，拆弹为破敌。"
                 : "Original Spine animations and voices: First Strike through Seven Kills, 8+ kills, Headshot, Knife, and Grenade.";
             ResetButtonText.Text = isChinese ? "恢复默认" : "Reset";
             ToolTipService.SetToolTip(ResetButton, isChinese ? "恢复三国杀默认设置" : "Restore Sanguosha defaults");

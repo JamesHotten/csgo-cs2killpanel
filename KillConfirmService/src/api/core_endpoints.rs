@@ -139,6 +139,88 @@ pub async fn install_counter_strike_cfg(
     }))
 }
 
+fn cfg_uri_port(text: &str) -> Option<u16> {
+    text.lines().find_map(|line| {
+        line.trim().strip_prefix("\"uri\"")?.trim()
+            .strip_prefix("\"http://127.0.0.1:")?.strip_suffix("/\"")?.parse().ok()
+    })
+}
+
+fn managed_cfg(text: &str, port: u16) -> bool {
+    text.trim_start_matches('\u{feff}').replace("\r\n", "\n")
+        == render_gsi_config_text(port).replace("\r\n", "\n")
+}
+
+fn cfg_entry(root: &std::path::Path, version: GsiGameVersion, port: u16, repair: bool) -> serde_json::Value {
+    let folder = counter_strike_cfg_folder(root, version);
+    let path = folder.join(GSI_CONFIG_FILE_NAME);
+    let mut actual = None;
+    let check = || -> std::io::Result<Option<String>> {
+        match fs::symlink_metadata(&path) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Ok(m) if m.is_file() && m.len() < 65536 => fs::read_to_string(&path).map(Some),
+            Ok(_) => Err(std::io::ErrorKind::InvalidData.into()),
+            Err(e) => Err(e),
+        }
+    };
+    let mut run = || -> std::io::Result<&'static str> {
+        use std::io::Write;
+        let previous = check()?;
+        if let Some(text) = &previous {
+            actual = cfg_uri_port(text);
+            if !actual.is_some_and(|p| managed_cfg(text, p)) {
+                return Ok("custom");
+            }
+            if actual == Some(port) {
+                return Ok("ready");
+            }
+        }
+        if !repair {
+            return Ok(if previous.is_some() { "port_mismatch" } else { "missing" });
+        }
+        let expected = render_gsi_config_text(port);
+        if previous.is_none() {
+            fs::File::create_new(&path)?.write_all(expected.as_bytes())?;
+        } else {
+            let temp = path.with_extension(format!("cfg.{}.tmp", std::process::id()));
+            let mut file = fs::File::create_new(&temp)?;
+            let result = file.write_all(expected.as_bytes());
+            drop(file);
+            let result = result.and_then(|_| {
+                if check()? != previous {
+                    return Err(std::io::ErrorKind::AlreadyExists.into());
+                }
+                fs::rename(&temp, &path)
+            });
+            if result.is_err() {
+                let _ = fs::remove_file(temp);
+            }
+            result?;
+        }
+        if check()?.as_deref() != Some(expected.as_str()) {
+            return Ok("error");
+        }
+        actual = Some(port);
+        Ok("updated")
+    };
+    let status = run().unwrap_or("error");
+    serde_json::json!({"version": version, "path": folder, "status": status, "cfg_port": actual})
+}
+
+fn cfg_report(port: u16, repair: bool) -> Json<serde_json::Value> {
+    let entries: Vec<_> = crate::infrastructure::steam::cfg_installations().into_iter()
+        .map(|(root, game)| cfg_entry(&root, game, port, repair)).collect();
+    Json(serde_json::json!({"port": port, "entries": entries}))
+}
+
+pub async fn inspect_cfgs(State(state): State<Arc<AppState>>) -> Json<serde_json::Value> {
+    cfg_report(state.args.port, false)
+}
+
+pub async fn repair_cfgs(State(state): State<Arc<AppState>>) -> Json<serde_json::Value> {
+    cfg_report(state.args.port, true)
+}
+
 fn counter_strike_cfg_folder(root: &std::path::Path, version: GsiGameVersion) -> PathBuf {
     match version {
         GsiGameVersion::Cs2 => root.join("game").join("csgo").join("cfg"),
@@ -155,17 +237,47 @@ fn counter_strike_cfg_status(
     let Ok(actual) = fs::read_to_string(cfg_path) else {
         return "missing";
     };
-    // MD5-based comparison (mirrors the widget's check in
-    // KillConfirmWidgetPage.CsConfig.cs). The widget and the service render
-    // the template independently, so both sides must agree on the active
-    // port. If either side still uses the legacy 10087 string the hash
-    // differs and the cfg is reported as outdated.
-    let expected = render_gsi_config_text(port);
-    if md5::compute(actual.as_bytes()) == md5::compute(expected.as_bytes()) {
+    if managed_cfg(&actual, port) {
         "ready"
     } else {
         "outdated"
     }
+}
+
+#[test]
+fn dual_cfg_repair_is_idempotent_and_preserves_custom_files() {
+    use crate::infrastructure::steam::cfg_layouts;
+    let dir = std::env::temp_dir().join(format!("kc-dual-{}-{}", std::process::id(),
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    let cs2 = dir.join("Counter-Strike Global Offensive");
+    let legacy = dir.join("csgo legacy");
+    fs::create_dir_all(cs2.join("game/csgo/cfg")).unwrap();
+    fs::create_dir_all(legacy.join("csgo/cfg")).unwrap();
+    fs::create_dir_all(dir.join("csgo/cfg")).unwrap();
+    fs::write(legacy.join("csgo.exe"), []).unwrap();
+    let roots = cfg_layouts(vec![cs2.clone(), legacy.clone(), dir.clone(), cs2.clone()]);
+    assert_eq!(roots, [(cs2, GsiGameVersion::Cs2), (legacy.clone(), GsiGameVersion::CsgoLegacy)]);
+    let path = legacy.join("csgo/cfg").join(GSI_CONFIG_FILE_NAME);
+    fs::write(&path, render_gsi_config_text(10087)).unwrap();
+    for (root, game) in roots {
+        let entry = |port, repair| cfg_entry(&root, game, port, repair);
+        let before = entry(18087, false);
+        if game == GsiGameVersion::Cs2 {
+            assert_eq!(before["status"], "missing");
+        } else {
+            assert_eq!(before["status"], "port_mismatch");
+            assert_eq!(before["cfg_port"], 10087);
+        }
+        assert_eq!(entry(18087, true)["status"], "updated");
+        assert_eq!(entry(18087, true)["status"], "ready");
+        assert_eq!(entry(18088, true)["cfg_port"], 18088);
+        assert_eq!(counter_strike_cfg_status(&root, game, 18088), "ready");
+    }
+    let custom = render_gsi_config_text(18088) + "// custom";
+    fs::write(&path, &custom).unwrap();
+    assert_eq!(cfg_entry(&legacy, GsiGameVersion::CsgoLegacy, 18087, true)["status"], "custom");
+    assert_eq!(fs::read_to_string(&path).unwrap(), custom);
+    fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
@@ -186,7 +298,7 @@ fn automatic_port_sync_preserves_custom_and_missing_configs() {
 
 fn is_managed_config(path: &std::path::Path, port: u16) -> bool {
     fs::symlink_metadata(path).is_ok_and(|m| m.is_file() && m.len() < 4096)
-        && fs::read_to_string(path).is_ok_and(|text| text == render_gsi_config_text(port))
+        && fs::read_to_string(path).is_ok_and(|text| managed_cfg(&text, port))
 }
 
 fn render_gsi_config_text(port: u16) -> String {

@@ -39,6 +39,7 @@ namespace KillConfirmGameBar.Controls.Settings
                 : "The default port 10087 conflicts with some user-installed software. Below are 5 backup ports and a custom-port input.";
             HubPortCurrentLabel.Text = isChinese ? "当前使用" : "In use";
             HubPortRefreshButton.Content = isChinese ? "重新检测" : "Refresh";
+            RepairCfgButton.Content = isChinese ? "一键配置 CS2 和 Legacy" : "Configure CS2 and Legacy";
             HubPortBackupLabel.Text = isChinese ? "备用端口（点击切换）" : "Backup ports (tap to switch)";
             HubPortBackupHint.Text = isChinese
                 ? "若默认端口冲突，点击任意一个备用端口即可立即切换。"
@@ -173,6 +174,67 @@ namespace KillConfirmGameBar.Controls.Settings
                     : "Service not running";
                 HubPortServiceReportedValue.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0xFF, 0x9F, 0x9F));
             }
+            await CheckCfgAsync(false);
+        }
+
+        private int _cfgRequest;
+
+        private async void OnRepairCfgClick(object sender, RoutedEventArgs e)
+        {
+            await CheckCfgAsync(true);
+        }
+
+        private async Task CheckCfgAsync(bool repair)
+        {
+            int request = ++_cfgRequest;
+            bool zh = LocalizationManager.Current == UiLanguage.SimplifiedChinese;
+            RepairCfgButton.IsEnabled = false;
+            CfgReport.Text = zh ? "正在检查 CFG…" : "Checking CFG…";
+            try
+            {
+                var uri = LocalServiceEndpoints.Build("/counter-strike/cfg-all");
+                using (var client = await LocalServiceAuth.CreateHttpClientAsync())
+                using (var content = new HttpStringContent(string.Empty))
+                using (var response = repair ? await client.PostAsync(uri, content) : await client.GetAsync(uri))
+                {
+                    response.EnsureSuccessStatusCode();
+                    if (repair) KillConfirmWidgetPage.NotifyCfgChanged();
+                    var report = JsonObject.Parse(await response.Content.ReadAsStringAsync());
+                    if (request != _cfgRequest) return;
+                    int port = (int)report.GetNamedNumber("port");
+                    var lines = new System.Collections.Generic.List<string>();
+                    bool canRepair = false;
+                    foreach (var item in report.GetNamedArray("entries"))
+                    {
+                        var entry = item.GetObject();
+                        string game = entry.GetNamedString("version") == "cs2" ? "CS2" : "Legacy";
+                        int actual = entry.GetNamedValue("cfg_port").ValueType == JsonValueType.Number
+                            ? (int)entry.GetNamedNumber("cfg_port") : 0;
+                        string status;
+                        switch (entry.GetNamedString("status"))
+                        {
+                            case "ready": status = zh ? "已就绪" : "Ready"; break;
+                            case "updated": status = zh ? "已更新，请重启游戏" : "Updated; restart game"; break;
+                            case "missing": status = zh ? "缺少 CFG" : "Missing CFG"; canRepair = true; break;
+                            case "port_mismatch": status = zh ? "端口不一致" : "Port mismatch"; canRepair = true; break;
+                            case "custom": status = zh ? "自定义，已跳过" : "Custom; skipped"; break;
+                            default: status = zh ? "读写失败" : "Read/write failed"; break;
+                        }
+                        string ports = actual > 0 && actual != port ? $"CFG {actual} ≠ {port}" : $"Service {port}";
+                        lines.Add($"{game} · {status} · {ports}\n" + entry.GetNamedString("path"));
+                    }
+                    CfgReport.Text = lines.Count == 0
+                        ? (zh ? "未找到 Steam 游戏目录，请手动选择。" : "No Steam install found. Select a folder manually.")
+                        : string.Join("\n\n", lines);
+                    RepairCfgButton.IsEnabled = canRepair;
+                }
+            }
+            catch (Exception ex)
+            {
+                if (request != _cfgRequest) return;
+                CfgReport.Text = zh ? "无法检查 CFG，请启动配套服务后重新检测。" : "CFG check unavailable. Start the service and refresh.";
+                App.Log("CFG check failed: " + ex.Message);
+            }
         }
 
         private async Task<int?> TryGetServicePortAsync()
@@ -180,8 +242,8 @@ namespace KillConfirmGameBar.Controls.Settings
             try
             {
                 using (var client = await LocalServiceAuth.CreateHttpClientAsync())
+                using (var response = await client.GetAsync(LocalServiceEndpoints.Build("/port")))
                 {
-                    var response = await client.GetAsync(LocalServiceEndpoints.Build("/port"));
                     if (!response.IsSuccessStatusCode)
                     {
                         return null;

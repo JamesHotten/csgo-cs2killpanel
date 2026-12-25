@@ -164,7 +164,7 @@ namespace KillConfirmGameBar
                     break;
                 case CfgDetectionState.Outdated:
                     HeaderStatusSection.CfgDot.Background = new SolidColorBrush(Color.FromArgb(255, 185, 28, 28));
-                    SetNamedToolTip(HeaderStatusSection.CfgStatusBadge, LocalizationManager.Text("CfgStatusTitle"), LocalizationManager.Text("CfgOutdatedHint"));
+                    SetNamedToolTip(HeaderStatusSection.CfgStatusBadge, LocalizationManager.Text("CfgStatusTitle"), ResolveCfgHintText(state, _cfgStatusDetail));
                     break;
                 case CfgDetectionState.Error:
                     HeaderStatusSection.CfgDot.Background = new SolidColorBrush(Color.FromArgb(255, 185, 28, 28));
@@ -287,7 +287,7 @@ namespace KillConfirmGameBar
 
             if (state == CfgDetectionState.Outdated)
             {
-                return LocalizationManager.Text("CfgOutdatedHint");
+                return string.IsNullOrWhiteSpace(detail) ? LocalizationManager.Text("CfgOutdatedHint") : detail;
             }
 
             if (state == CfgDetectionState.Error)

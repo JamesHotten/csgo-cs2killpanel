@@ -241,8 +241,8 @@ function Get-Cs2GsiServicePort {
 }
 
 function Install-Cs2GsiConfig {
+    param([switch]$GsiOnly)
 
-    $installed = $false
     $localServerLogText = @(
         '// KillConfirm CS2 local listen-server logging.',
         '// Local practice/listen servers only; remote online servers require server-side support.',
@@ -254,7 +254,7 @@ function Install-Cs2GsiConfig {
         'echo "KillConfirm local server logging enabled"'
     ) -join "`r`n"
 
-    foreach ($installRoot in Get-CounterStrikeInstallRoots) {
+    $targets = foreach ($installRoot in Get-CounterStrikeInstallRoots) {
         foreach ($layout in @(
             @{ Version = "CS2"; Path = (Join-Path $installRoot "game\csgo\cfg"); IsCs2 = $true },
             @{ Version = "CS:GO Legacy"; Path = (Join-Path $installRoot "csgo\cfg"); IsCs2 = $false }
@@ -263,25 +263,46 @@ function Install-Cs2GsiConfig {
             if (-not (Test-Path -LiteralPath $cfgRoot -PathType Container)) { continue }
             if (-not $layout.IsCs2 -and -not (Test-Path -LiteralPath (Join-Path $installRoot "csgo.exe") -PathType Leaf)) { continue }
             $cfgPath = Join-Path $cfgRoot "gamestate_integration_killconfirm.cfg"
-            $servicePort = Get-Cs2GsiServicePort -CfgPath $cfgPath -AppPackageFamilyName $PackageFamilyName
-            if ($servicePort -ne 10087) {
-                Write-InstallLog "Preserving configured CS2 GSI service port: $servicePort"
+            [pscustomobject]@{ Layout = $layout; File = $cfgPath }
+        }
+    }
+    $existing = $targets | Where-Object { Test-Path -LiteralPath $_.File -PathType Leaf } | Select-Object -First 1
+    $fallback = if ($existing) { $existing.File } else { "" }
+    $servicePort = Get-Cs2GsiServicePort -CfgPath $fallback -AppPackageFamilyName $PackageFamilyName
+    $configText = New-Cs2GsiConfigText -ServicePort $servicePort
+    foreach ($target in $targets) {
+        $cfgPath = $target.File
+        $layout = $target.Layout
+        $cfgRoot = $layout.Path
+        try {
+            if ($layout.IsCs2 -and -not $GsiOnly) {
+                $localServerCfg = Join-Path $cfgRoot "killconfirm_local_server.cfg"
+                if (-not (Test-Path -LiteralPath $localServerCfg)) {
+                    [System.IO.File]::WriteAllText($localServerCfg, $localServerLogText + [Environment]::NewLine, [System.Text.Encoding]::ASCII)
+                }
             }
-
-            $configText = New-Cs2GsiConfigText -ServicePort $servicePort
-            [System.IO.File]::WriteAllText($cfgPath, $configText, [System.Text.Encoding]::ASCII)
+            $original = $null
+            if (Test-Path -LiteralPath $cfgPath) {
+                $original = [System.IO.File]::ReadAllText($cfgPath)
+                $originalPort = Get-Cs2GsiServicePort -CfgPath $cfgPath
+                $standard = New-Cs2GsiConfigText -ServicePort $originalPort
+                if (($original -replace '\r\n', "\n") -cne ($standard -replace '\r\n', "\n")) {
+                    Add-InstallResult -Status Warning -Item "$($layout.Version) GSI" -Detail "Custom CFG preserved: $cfgPath"
+                    continue
+                }
+            }
+            if ($original -cne $configText) {
+                [System.IO.File]::WriteAllText($cfgPath, $configText, [System.Text.Encoding]::ASCII)
+            }
             Write-InstallLog "$($layout.Version) GSI config installed: $cfgPath (port=$servicePort)"
             Add-InstallResult -Status Success -Item "$($layout.Version) GSI 配置" -Detail "已写入：$cfgPath（端口 $servicePort）"
-            if ($layout.IsCs2) {
-                $localServerCfg = Join-Path $cfgRoot "killconfirm_local_server.cfg"
-                [System.IO.File]::WriteAllText($localServerCfg, $localServerLogText + "`r`n", [System.Text.Encoding]::ASCII)
-                Write-InstallLog "CS2 local controlled-bot logging cfg installed: $localServerCfg"
-            }
-            $installed = $true
+        }
+        catch {
+            Add-InstallResult -Status Warning -Item "$($layout.Version) GSI" -Detail "$cfgPath : $($_.Exception.Message)"
         }
     }
 
-    if (-not $installed) {
+    if (-not $targets) {
         Write-Warning "No CS2 or CS:GO Legacy cfg folder was found. Install the GSI cfg manually or use the CFG page later."
         Add-InstallResult -Status Warning -Item "Counter-Strike GSI 配置" -Detail "没有找到 CS2/Legacy CFG 目录；可在插件内稍后配置"
     }

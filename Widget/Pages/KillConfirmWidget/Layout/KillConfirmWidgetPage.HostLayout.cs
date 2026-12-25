@@ -362,7 +362,7 @@ namespace KillConfirmGameBar
         private void OnControlPanelStateTimerTick(object sender, object e)
         {
             SyncWidgetPresentationState();
-            if (!string.Equals(
+            if (_loadedCfgRevision != Volatile.Read(ref _cfgRevision) || !string.Equals(
                     _loadedCsGameVersion,
                     GsiGameVersionSettingsStore.Load(),
                     StringComparison.Ordinal))

@@ -39,7 +39,7 @@ const STEAM64_INDIVIDUAL_BASE: u64 = 76_561_197_960_265_728;
 #[derive(Default)]
 struct TailState {
     offset: u64,
-    pending: String,
+    pending: Vec<u8>,
     dead_players: HashSet<String>,
     last_candidate: Option<u64>,
     hot: Option<Instant>,
@@ -253,15 +253,7 @@ fn read_appended_lines(path: &Path, tail: &mut TailState) -> Vec<String> {
         return Vec::new();
     }
     tail.offset += bytes.len() as u64;
-    tail.pending.push_str(&String::from_utf8_lossy(&bytes));
-
-    let mut lines = Vec::new();
-    while let Some(newline) = tail.pending.find('\n') {
-        let line = tail.pending[..newline].trim_end_matches('\r').to_string();
-        tail.pending.drain(..=newline);
-        lines.push(line);
-    }
-    lines
+    super::append_log_lines(&mut tail.pending, &bytes)
 }
 
 fn parse_server_kill(line: &str) -> Option<ServerKill> {
@@ -546,7 +538,15 @@ mod tests {
         assert_eq!(super::read_appended_lines(&path, &mut tail).len(), 1);
         assert!(tail.dead_players.contains("76561197960265851"));
         assert!(!tail.bootstrap);
+        let mut log = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+        let data = "玩家\r\n".as_bytes();
+        log.write_all(&data[..2]).unwrap();
+        assert!(super::read_appended_lines(&path, &mut tail).is_empty());
+        log.write_all(&data[2..]).unwrap();
+        let result = super::read_appended_lines(&path, &mut tail);
+        drop(log);
         std::fs::remove_file(path).unwrap();
+        assert_eq!(result, ["玩家"]);
     }
 
     #[test]

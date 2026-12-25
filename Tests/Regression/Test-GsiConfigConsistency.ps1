@@ -81,3 +81,37 @@ foreach ($entry in $templates.GetEnumerator()) {
 }
 
 Write-Host " [OK] GSI CFG templates match (installer / widget / service / sample)" -ForegroundColor Green
+
+# Exercise the actual installer against two isolated game roots, never the user's library.
+& {
+    $sandbox = Join-Path ([IO.Path]::GetTempPath()) ("kc-dual-cfg-" + [guid]::NewGuid().ToString("N"))
+    $cs2Root = Join-Path $sandbox "CS2"
+    $legacyRoot = Join-Path $sandbox "csgo legacy"
+    $PackageFamilyName = ""
+    function Get-CounterStrikeInstallRoots { $cs2Root; $legacyRoot }
+    function Write-InstallLog($Message) {}
+    function Add-InstallResult($Status, $Item, $Detail) {}
+    try {
+        $cs2Dir = [IO.Directory]::CreateDirectory((Join-Path $cs2Root "game\csgo\cfg")).FullName
+        $legacyDir = [IO.Directory]::CreateDirectory((Join-Path $legacyRoot "csgo\cfg")).FullName
+        [IO.File]::WriteAllText((Join-Path $legacyRoot "csgo.exe"), "")
+        $cs2File = Join-Path $cs2Dir "gamestate_integration_killconfirm.cfg"
+        $legacyFile = Join-Path $legacyDir "gamestate_integration_killconfirm.cfg"
+        $bot = Join-Path $cs2Dir "killconfirm_local_server.cfg"
+        $expectedText = New-Cs2GsiConfigText -ServicePort 18087
+        [IO.File]::WriteAllText($cs2File, $expectedText)
+        [IO.File]::WriteAllText($legacyFile, (New-Cs2GsiConfigText -ServicePort 10087))
+        Install-Cs2GsiConfig -GsiOnly
+        if ((Test-Path $bot) -or [IO.File]::ReadAllText($legacyFile) -cne $expectedText) { throw "Dual port sync failed" }
+        Install-Cs2GsiConfig
+        if (!(Test-Path $bot) -or [IO.File]::ReadAllText($cs2File) -cne $expectedText) { throw "CS2 logging config missing" }
+        [IO.File]::WriteAllText($legacyFile, $expectedText + "// custom")
+        Install-Cs2GsiConfig
+        if ([IO.File]::ReadAllText($legacyFile) -cne ($expectedText + "// custom")) { throw "Custom CFG overwritten" }
+        Write-Host " [OK] Dual CFG install, port sync, local bot config and custom preservation"
+    } finally {
+        if ((Split-Path $sandbox -Leaf) -match '^kc-dual-cfg-[a-f0-9]{32}$' -and (Test-Path -LiteralPath $sandbox)) {
+            Remove-Item -LiteralPath $sandbox -Recurse -Force
+        }
+    }
+}

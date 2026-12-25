@@ -67,8 +67,44 @@ pub(crate) fn detect_counter_strike_root(version: GsiGameVersion) -> Option<Path
         ));
     }
 
-    service_log("steamlocate and fallback Steam roots did not find a usable app 730 install");
-    None
+    cfg_installations().into_iter().find_map(|(root, game)| (game == version).then_some(root))
+}
+
+// Only scan library siblings on explicit CFG requests, never in the log polling loop.
+pub(crate) fn cfg_installations() -> Vec<(PathBuf, GsiGameVersion)> {
+    let mut common = Vec::new();
+    for steam in steam_dir_candidates() {
+        for library in steam.library_paths().unwrap_or_default() {
+            let path = library.join("steamapps").join("common");
+            if !common.contains(&path) {
+                common.push(path);
+            }
+        }
+    }
+    let mut roots = detect_counter_strike_roots();
+    for path in common {
+        if let Ok(entries) = std::fs::read_dir(path) {
+            roots.extend(entries.flatten().map(|entry| entry.path()));
+        }
+    }
+    cfg_layouts(roots)
+}
+
+pub(crate) fn cfg_layouts(roots: Vec<PathBuf>) -> Vec<(PathBuf, GsiGameVersion)> {
+    let mut seen = std::collections::HashSet::new();
+    let mut layouts = Vec::new();
+    for root in roots {
+        if !seen.insert(root.to_string_lossy().to_ascii_lowercase()) {
+            continue;
+        }
+        if root.join("game/csgo/cfg").is_dir() {
+            layouts.push((root.clone(), GsiGameVersion::Cs2));
+        }
+        if root.join("csgo.exe").is_file() && root.join("csgo/cfg").is_dir() {
+            layouts.push((root, GsiGameVersion::CsgoLegacy));
+        }
+    }
+    layouts
 }
 
 fn steam_dir_candidates() -> Vec<steamlocate::SteamDir> {

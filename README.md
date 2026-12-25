@@ -86,7 +86,7 @@ The companion service listens only on:
 http://127.0.0.1:10087/
 ```
 
-The installer and local service can place `gamestate_integration_killconfirm.cfg` automatically. The folder picker accepts the Steam root, `steamapps`, `common`, the game root, `game`, `csgo`, or `cfg`. Manual locations are:
+The installer and local service can place `gamestate_integration_killconfirm.cfg` automatically. In Advanced Settings → Local Service Port, refresh to compare each Steam installation with the service port. **Configure CS2 and Legacy** creates missing files and updates mismatched stock templates, skipping custom files. Restart affected games after changes. For other locations, the folder picker accepts the Steam root, `steamapps`, `common`, the game root, `game`, `csgo`, or `cfg`. Manual locations are:
 
 ```text
 <CS2 root>\game\csgo\cfg\gamestate_integration_killconfirm.cfg

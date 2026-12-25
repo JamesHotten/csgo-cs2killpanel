@@ -60,6 +60,38 @@ fn sanguosha_original_broadcast_voices_decode() {
 }
 
 #[test]
+fn sanguosha_first_and_final_flags_do_not_override_the_kill_tier() {
+    let folder = source_sound_pack("sanguosha", "sanguosha");
+    let manifest = crate::soundpack::manifest::PackManifest::load_from_dir(&folder).unwrap();
+    for (count, first, last, expected) in [
+        (1, true, false, "1kill.mp3"),
+        (1, false, true, "1kill.mp3"),
+        (5, false, true, "5kill.mp3"),
+        (9, false, true, "8kill.mp3"),
+    ] {
+        let mut ctx = sanguosha_context(count);
+        ctx.is_first_kill = first;
+        ctx.is_last_kill = last;
+        for special in ["headshot.mp3", "knife.mp3", "grenade.mp3"] {
+            for priority in [false, true] {
+                for active in [false, true] {
+                    ctx.is_headshot = active && special == "headshot.mp3";
+                    ctx.is_knife_kill = active && special == "knife.mp3";
+                    ctx.is_grenade_kill = active && special == "grenade.mp3";
+                    ctx.headshot_priority = priority;
+                    ctx.knife_priority = priority;
+                    ctx.grenade_priority = priority;
+                    let entries = manifest.resolve_audio(&ctx, "sounds/sanguosha");
+                    let file = if active && (count == 1 || priority) { special } else { expected };
+                    assert_eq!(entries.len(), 1);
+                    assert!(entries[0].path.ends_with(file), "expected {file}, got {}", entries[0].path);
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn sanguosha_maps_streaks_and_special_kills_to_original_voices() {
     let folder = source_sound_pack("sanguosha", "sanguosha");
     let manifest = crate::soundpack::manifest::PackManifest::load_from_dir(&folder).unwrap();

@@ -17,6 +17,11 @@ namespace KillConfirmGameBar
 {
     public sealed partial class KillConfirmWidgetPage
     {
+        private static int _cfgRevision;
+        private int _loadedCfgRevision;
+
+        internal static void NotifyCfgChanged() => System.Threading.Interlocked.Increment(ref _cfgRevision);
+
         internal static async Task SyncManagedPortsAsync(int previous)
         {
             string oldText = GsiConfigTextTemplate.Replace(GsiServiceUriToken, "http://127.0.0.1:" + previous + "/");
@@ -56,6 +61,7 @@ namespace KillConfirmGameBar
                 }
                 catch (Exception ex) { App.Log("Selected CFG sync " + version + ": " + ex.Message); }
             }
+            NotifyCfgChanged();
         }
 
         private const string SteamFolderName = "steam";
@@ -189,6 +195,7 @@ namespace KillConfirmGameBar
 
         private async Task LoadSavedCsFolderAsync()
         {
+            _loadedCfgRevision = System.Threading.Volatile.Read(ref _cfgRevision);
             _loadedCsGameVersion = GsiGameVersionSettingsStore.Load();
             _csInstallFolder = null;
             _serviceDetectedCsRootPath = string.Empty;
@@ -307,12 +314,19 @@ namespace KillConfirmGameBar
             try
             {
                 StorageFile cfgFile = await cfgFolder.GetFileAsync(GsiConfigFileName);
-                string actualMd5 = ComputeCfgMd5(await FileIO.ReadTextAsync(cfgFile));
+                string actualText = await FileIO.ReadTextAsync(cfgFile);
+                string actualMd5 = ComputeCfgMd5(actualText);
                 string expectedMd5 = ComputeCfgMd5(GsiConfigText);
                 if (!string.Equals(actualMd5, expectedMd5, StringComparison.OrdinalIgnoreCase))
                 {
                     App.Log("CFG MD5 mismatch: expected=" + expectedMd5 + ", actual=" + actualMd5);
-                    UpdateCfgStatus(CfgDetectionState.Outdated, null, LocalizationManager.Text("CfgOutdatedHint"));
+                    var match = System.Text.RegularExpressions.Regex.Match(actualText,
+                        "(?m)^\\s*\"uri\"\\s+\"http://127\\.0\\.0\\.1:(\\d{1,5})/\"");
+                    string detail = match.Success && int.TryParse(match.Groups[1].Value, out int cfgPort)
+                        && cfgPort != LocalServiceEndpoints.Port
+                        ? $"CFG {cfgPort} ≠ Service {LocalServiceEndpoints.Port}"
+                        : LocalizationManager.Text("CfgOutdatedHint");
+                    UpdateCfgStatus(CfgDetectionState.Outdated, null, detail);
                     return;
                 }
 

@@ -302,6 +302,7 @@ pub(crate) async fn run(mut args: Args) -> Result<()> {
         .route("/cs2-root", get(cs2_root))
         .route("/counter-strike/root", get(counter_strike_root))
         .route("/counter-strike/cfg", post(install_counter_strike_cfg))
+        .route("/counter-strike/cfg-all", get(api::inspect_cfgs).post(api::repair_cfgs))
         .route("/audio/reload", post(audio_reload))
         .route("/audio/devices", get(audio_devices))
         .route("/audio/device", post(set_audio_device))
