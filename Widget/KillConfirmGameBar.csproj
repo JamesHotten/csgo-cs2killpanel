@@ -320,6 +320,32 @@
     <Compile Include="Controls\Animations\Dagoujiao\DagoujiaoAnimation.Playback.cs" />
     <Compile Include="Controls\Animations\Dagoujiao\DagoujiaoAnimation.Resources.cs" />
     <Compile Include="Controls\Animations\Dagoujiao\DagoujiaoAnimation.Render.cs" />
+    <Page Include="Controls\GameStyles\Battlefield6\Battlefield6AdvancedEffectsPanel.xaml"><Generator>MSBuild:Compile</Generator><SubType>Designer</SubType></Page>
+    <Compile Include="Controls\GameStyles\Battlefield6\Battlefield6AdvancedEffectsPanel.xaml.cs" />
+    <Page Include="Controls\GameStyles\Calabiyau\CalabiyauAdvancedEffectsPanel.xaml"><Generator>MSBuild:Compile</Generator><SubType>Designer</SubType></Page>
+    <Compile Include="Controls\GameStyles\Calabiyau\CalabiyauAdvancedEffectsPanel.xaml.cs" />
+    <Page Include="Controls\GameStyles\Sanguosha\SanguoshaAdvancedEffectsPanel.xaml"><Generator>MSBuild:Compile</Generator><SubType>Designer</SubType></Page>
+    <Compile Include="Controls\GameStyles\Sanguosha\SanguoshaAdvancedEffectsPanel.xaml.cs" />
+    <Page Include="Controls\GameStyles\Titanfall2\Titanfall2AdvancedEffectsPanel.xaml"><Generator>MSBuild:Compile</Generator><SubType>Designer</SubType></Page>
+    <Compile Include="Controls\GameStyles\Titanfall2\Titanfall2AdvancedEffectsPanel.xaml.cs" />
+    <Page Include="Controls\GameStyles\WarThunder\WarThunderAdvancedEffectsPanel.xaml"><Generator>MSBuild:Compile</Generator><SubType>Designer</SubType></Page>
+    <Compile Include="Controls\GameStyles\WarThunder\WarThunderAdvancedEffectsPanel.xaml.cs" />
+    <Page Include="Controls\GameStyles\Rdr2\Rdr2AdvancedEffectsPanel.xaml"><Generator>MSBuild:Compile</Generator><SubType>Designer</SubType></Page>
+    <Compile Include="Controls\GameStyles\Rdr2\Rdr2AdvancedEffectsPanel.xaml.cs" />
+    <Page Include="Controls\GameStyles\Cod2022\Cod2022AdvancedEffectsPanel.xaml"><Generator>MSBuild:Compile</Generator><SubType>Designer</SubType></Page>
+    <Compile Include="Controls\GameStyles\Cod2022\Cod2022AdvancedEffectsPanel.xaml.cs" />
+    <Page Include="Controls\GameStyles\LeagueOfLegends\LeagueOfLegendsAdvancedEffectsPanel.xaml"><Generator>MSBuild:Compile</Generator><SubType>Designer</SubType></Page>
+    <Compile Include="Controls\GameStyles\LeagueOfLegends\LeagueOfLegendsAdvancedEffectsPanel.xaml.cs" />
+    <Page Include="Controls\GameStyles\Battlefield6\Battlefield6StylePanel.xaml"><Generator>MSBuild:Compile</Generator><SubType>Designer</SubType></Page>
+    <Compile Include="Controls\GameStyles\Battlefield6\Battlefield6StylePanel.xaml.cs" />
+    <Page Include="Controls\Settings\PanelDesign.xaml"><Generator>MSBuild:Compile</Generator><SubType>Designer</SubType></Page>
+    <Compile Include="Services\Styling\GameThemePalette.*.cs" />
+    <Compile Include="..\Shared\**\*.cs" />
+    <Compile Include="..\Common\*.cs" />
+    <Compile Include="Controls\Animations\Sanguosha\*.cs" />
+    <Compile Include="Pages\KillConfirmWidget\Animation\KillConfirmWidgetPage.Animation.*.cs" Exclude="Pages\KillConfirmWidget\Animation\KillConfirmWidgetPage.Animation.Layout.cs;Pages\KillConfirmWidget\Animation\KillConfirmWidgetPage.Animation.Routing.cs" />
+    <Content Include="Assets\Fonts\**\*" />
+    <Compile Include="Controls\Animations\Valorant\ValorantAnimation.NativeLayers.cs" />
     <Compile Include="Controls\Animations\Valorant\ValorantAnimation.Data.cs" />
     <Compile Include="Controls\Animations\Valorant\ValorantAnimation.Resources.cs" />
     <Compile Include="Controls\Animations\Valorant\ValorantAnimation.Render.cs" />
@@ -516,9 +542,11 @@
   </ItemGroup>
 
   <ItemGroup>
-    <AppxManifest Include="Package.appxmanifest">
+    <AppxManifest Include="Package.appxmanifest" Condition="'$(RenderChecks)' != 'true'">
       <SubType>Designer</SubType>
     </AppxManifest>
+    <AppxManifest Include="..\Tests\Regression\RenderChecks.appxmanifest" Condition="'$(RenderChecks)' == 'true'" />
+    <Compile Include="..\Tests\Regression\RenderChecks.cs" Condition="'$(RenderChecks)' == 'true'" />
   </ItemGroup>
 
   <ItemGroup>
@@ -808,5 +836,8 @@
     <VisualStudioVersion>14.0</VisualStudioVersion>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(RenderChecks)' == 'true'">
+    <DefineConstants>$(DefineConstants);RENDER_CHECKS</DefineConstants>
+  </PropertyGroup>
   <Import Project="$(MSBuildExtensionsPath)\Microsoft\WindowsXaml\v$(VisualStudioVersion)\Microsoft.Windows.UI.Xaml.CSharp.targets" />
 </Project>

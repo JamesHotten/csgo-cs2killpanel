@@ -1,5 +1,6 @@
 pub mod gain;
 pub mod manifest;
+mod sanguosha;
 mod preset;
 pub mod sound;
 

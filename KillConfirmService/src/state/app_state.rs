@@ -53,6 +53,7 @@ pub struct AppState {
     pub crossfire_grenade_special_audio_priority: AtomicBool,
     pub assist_audio_enabled: AtomicBool,
     pub assist_audio_setting_active: AtomicBool,
+    pub sanguosha_priorities: [AtomicBool; 3],
     pub event_sound_settings: RwLock<EventSoundSettings>,
     pub csol_voice_picks: RwLock<HashMap<String, String>>,
     pub csol_special_voice_priority: AtomicBool,

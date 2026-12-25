@@ -11,6 +11,8 @@ namespace KillConfirmGameBar.Services
 
         public static bool IsSupported(GameStyleMode style)
         {
+            if (GameStyleService.IsExtendedStyle(style)) return style != GameStyleMode.Calabiyau
+                && style != GameStyleMode.Sanguosha && style != GameStyleMode.Battlefield6;
             return style == GameStyleMode.Valorant
                 || style == GameStyleMode.Overwatch
                 || style == GameStyleMode.ModernWarfare2019;
@@ -44,6 +46,7 @@ namespace KillConfirmGameBar.Services
 
         private static string GetSettingKey(GameStyleMode style)
         {
+            if (GameStyleService.IsExtendedStyle(style)) return style + "AssistAudioEnabled";
             switch (style)
             {
                 case GameStyleMode.Crossfire:

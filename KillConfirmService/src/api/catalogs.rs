@@ -11,6 +11,16 @@ pub struct MoneyModeOption {
 }
 
 const SOUND_PACK_OPTIONS: &[SoundPackOption] = &[
+    SoundPackOption { preset: "battlefield6", display_name: "Battlefield6" },
+    SoundPackOption { preset: "calabiyau", display_name: "Calabiyau" },
+    SoundPackOption { preset: "sanguosha", display_name: "Sanguosha" },
+    SoundPackOption { preset: "titanfall2", display_name: "Titanfall2" },
+    SoundPackOption { preset: "warthunder", display_name: "WarThunder" },
+    SoundPackOption { preset: "rdr2", display_name: "Rdr2" },
+    SoundPackOption { preset: "cod2022", display_name: "Cod2022" },
+    SoundPackOption { preset: "leagueoflegends", display_name: "LeagueOfLegends" },
+    SoundPackOption { preset: "warthunder_voice_zh", display_name: "warthunder_voice_zh" },
+    SoundPackOption { preset: "warthunder_voice_en", display_name: "warthunder_voice_en" },
     SoundPackOption {
         preset: "custommodule",
         display_name: "Custom Module (silent)",

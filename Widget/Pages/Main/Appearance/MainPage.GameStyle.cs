@@ -56,7 +56,8 @@ namespace KillConfirmGameBar
             bool apex = mode == GameStyleMode.Apex;
             GameThemePalette theme = _isHomePageSelected ? GameThemePalette.Home : GameThemePalette.ForMode(mode);
 
-            Visibility iconCreationVisibility = overwatch || modernWarfare2019 || apex ? Visibility.Collapsed : Visibility.Visible;
+            Visibility iconCreationVisibility = overwatch || modernWarfare2019 || apex || GameStyleService.IsExtendedStyle(mode)
+                ? Visibility.Collapsed : Visibility.Visible;
             if (ImportIconZipButton != null) ImportIconZipButton.Visibility = iconCreationVisibility;
             if (BatchImportIconZipButton != null) BatchImportIconZipButton.Visibility = iconCreationVisibility;
             if (CreateIconPackButton != null) CreateIconPackButton.Visibility = iconCreationVisibility;
@@ -445,6 +446,16 @@ namespace KillConfirmGameBar
                     break;
                 case GameStyleMode.Csol:
                     panel = EnsureCsolAdvancedSettingsPanel();
+                    break;
+                case GameStyleMode.Battlefield6:
+                case GameStyleMode.Calabiyau:
+                case GameStyleMode.Sanguosha:
+                case GameStyleMode.Titanfall2:
+                case GameStyleMode.WarThunder:
+                case GameStyleMode.Rdr2:
+                case GameStyleMode.Cod2022:
+                case GameStyleMode.LeagueOfLegends:
+                    panel = KillConfirmGameBar.Controls.GameStyles.ExtendedStylePanels.Create(GameStyleService.Current);
                     break;
                 case GameStyleMode.Crossfire:
                 default:

@@ -59,6 +59,14 @@ mod tests {
     include!("tests/core.rs");
     include!("tests/csol.rs");
     include!("tests/battlefield1.rs");
+    include!("tests/battlefield6.rs");
+    include!("tests/extended_styles.rs");
+    include!("tests/sanguosha.rs");
+    include!("tests/titanfall2.rs");
+    include!("tests/warthunder.rs");
+    include!("tests/rdr2.rs");
+    include!("tests/cod2022.rs");
+    include!("tests/leagueoflegends.rs");
     include!("tests/apex.rs");
     include!("tests/valorant.rs");
     include!("tests/custommodule.rs");

@@ -123,17 +123,42 @@ fn supports_economy_audio_events(preset_name: &str) -> bool {
             | "bf5"
             | "bf4"
             | "battlefield2042"
+            | "battlefield6"
             | "pubg"
             | "deltaforce"
             | "modernwarfare2019"
+            | "cod2022"
+            | "titanfall2"
+            | "leagueoflegends"
+            | "rdr2"
+            | "warthunder"
+            | "warthunder_voice_zh"
+            | "warthunder_voice_en"
             | "csol4"
+            | "sanguosha"
     ) || normalized.starts_with("custom_battlefield1_voice_")
         || normalized.starts_with("custom_battlefield5_voice_")
         || normalized.starts_with("custom_battlefield4_voice_")
         || normalized.starts_with("custom_battlefield2042_voice_")
+        || normalized.starts_with("custom_battlefield6_voice_")
         || normalized.starts_with("custom_pubg_voice_")
         || normalized.starts_with("custom_deltaforce_voice_")
         || normalized.starts_with("custom_modernwarfare2019_voice_")
+        || normalized.starts_with("cod2022_sfx_")
+        || normalized.starts_with("cod2022_voice_")
+        || normalized.starts_with("custom_cod2022_")
+        || normalized.starts_with("titanfall2_sfx_")
+        || normalized.starts_with("titanfall2_voice_")
+        || normalized.starts_with("custom_titanfall2_")
+        || normalized.starts_with("leagueoflegends_sfx_")
+        || normalized.starts_with("leagueoflegends_voice_")
+        || normalized.starts_with("custom_leagueoflegends_")
+        || normalized.starts_with("rdr2_sfx_")
+        || normalized.starts_with("rdr2_voice_")
+        || normalized.starts_with("custom_rdr2_")
+        || normalized.starts_with("warthunder_sfx_")
+        || normalized.starts_with("warthunder_voice_")
+        || normalized.starts_with("custom_warthunder_")
         || normalized.starts_with("crossfire_")
         || normalized.starts_with("custom_voice_")
         || normalized.starts_with("custom_csol_voice_")
@@ -143,11 +168,12 @@ fn supports_event_sound_routing(preset_name: &str) -> bool {
     let normalized = preset_name.trim().to_ascii_lowercase();
     matches!(
         normalized.as_str(),
-        "bf1" | "bf5" | "bf4" | "battlefield2042" | "deltaforce"
+        "bf1" | "bf5" | "bf4" | "battlefield2042" | "battlefield6" | "deltaforce"
     ) || normalized.starts_with("custom_battlefield1_voice_")
         || normalized.starts_with("custom_battlefield5_voice_")
         || normalized.starts_with("custom_battlefield4_voice_")
         || normalized.starts_with("custom_battlefield2042_voice_")
+        || normalized.starts_with("custom_battlefield6_voice_")
         || normalized.starts_with("custom_deltaforce_voice_")
 }
 

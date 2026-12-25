@@ -188,6 +188,7 @@ pub struct StreakSettingsRequest {
     pub assist_audio_enabled: bool,
     #[serde(default)]
     pub assist_audio_setting_active: bool,
+    pub sanguosha_priorities: Option<[bool; 3]>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -415,6 +416,7 @@ pub struct Cs2RootResponse {
 #[derive(Debug, Deserialize)]
 pub struct CounterStrikeRootQuery {
     pub version: Option<String>,
+    pub previous_port: Option<u16>,
 }
 
 const GSI_CONFIG_FILE_NAME: &str = "gamestate_integration_killconfirm.cfg";

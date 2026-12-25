@@ -207,6 +207,7 @@ pub(crate) async fn run(mut args: Args) -> Result<()> {
         crossfire_grenade_special_audio_priority: AtomicBool::new(true),
         assist_audio_enabled: AtomicBool::new(false),
         assist_audio_setting_active: AtomicBool::new(true),
+        sanguosha_priorities: std::array::from_fn(|_| AtomicBool::new(true)),
         event_sound_settings: RwLock::new(EventSoundSettings::default()),
         csol_voice_picks: RwLock::new(HashMap::new()),
         csol_special_voice_priority: AtomicBool::new(false),

@@ -232,6 +232,7 @@ namespace KillConfirmGameBar
                     ["active"] = JsonValue.CreateBooleanValue(active),
                     ["streak_mode"] = JsonValue.CreateStringValue(mode),
                     ["assist_audio_enabled"] = JsonValue.CreateBooleanValue(assistAudioEnabled),
+                    ["sanguosha_priorities"] = SanguoshaGameplaySettingsStore.AudioPriorities(),
                     ["assist_audio_setting_active"] = JsonValue.CreateBooleanValue(
                         AssistAudioSettingsStore.IsSupported(style))
                 };

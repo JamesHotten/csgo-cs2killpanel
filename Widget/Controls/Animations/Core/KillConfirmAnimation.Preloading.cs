@@ -33,8 +33,52 @@ namespace KillConfirmGameBar.Controls
         private static Task _cfPreloadTask;
         private static string _cfPreloadSignature;
 
+        private static Task _preparedTask;
+        private static string _preparedSignature;
+        private int BeginReplacementPlayback() => ++_playToken;
+
+        private Task WaitForCurrentPackPreloadAsync() => PreloadCurrentPackAnimationsAsync(null);
+
+        private async void QueuePreparedPlayback(string name, Action play)
+        {
+            int generation = _resourceGeneration;
+            string pack = _iconPack;
+            var style = GameStyleService.Current;
+            try
+            {
+                await WaitForCurrentPackPreloadAsync();
+                if (generation == _resourceGeneration && pack == _iconPack && style == GameStyleService.Current)
+                    play();
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { App.Log("Playback " + name + "/" + pack + ": " + ex); }
+        }
+
+        private static void ClearCalabiyauCache()
+        {
+            // All extended caches are released together, including on contrast changes.
+            _preparedTask = null;
+            _preparedSignature = null;
+            foreach (var bitmap in CalabiyauTextures.Values) bitmap.Dispose();
+            CalabiyauTextures.Clear();
+            CalabiyauClips.Clear();
+            _calabiyauPackFolder = null;
+        }
+
         public async Task PreloadCurrentPackAnimationsAsync(IProgress<int> progress)
         {
+            if (GameStyleService.IsExtendedStyle(GameStyleService.Current))
+            {
+                string key = GameStyleService.Current + ":" + _resourceGeneration + ":" + _iconPack;
+                if (_preparedTask == null || _preparedSignature != key || _preparedTask.IsCanceled || _preparedTask.IsFaulted)
+                {
+                    _preparedSignature = key;
+                    _preparedTask = PreloadCurrentPackAnimationsOnceAsync(progress);
+                }
+                await _preparedTask;
+                progress?.Report(100);
+                return;
+            }
             if (GameStyleService.Current != GameStyleMode.Crossfire)
             {
                 await PreloadCurrentPackAnimationsOnceAsync(progress);
@@ -79,6 +123,14 @@ namespace KillConfirmGameBar.Controls
 
         private Task PreloadCurrentPackAnimationsCoreAsync(IProgress<int> progress)
         {
+            if (GameStyleService.IsBattlefield6Key(_iconPack)) return PreloadBattlefield6AnimationsAsync(progress);
+            if (GameStyleService.IsCalabiyauKey(_iconPack)) return PreloadCalabiyauAsync(progress);
+            if (GameStyleService.IsSanguoshaKey(_iconPack)) return PreloadSanguoshaAsync(progress);
+            if (GameStyleService.IsTitanfall2Key(_iconPack)) return PreloadTitanfall2AnimationsAsync(progress);
+            if (GameStyleService.IsWarThunderKey(_iconPack)) return PreloadWarThunderAnimationsAsync(progress);
+            if (GameStyleService.IsRdr2Key(_iconPack)) return PreloadRdr2AnimationsAsync(progress);
+            if (GameStyleService.IsCod2022Key(_iconPack)) return PreloadCod2022AnimationsAsync(progress);
+            if (GameStyleService.IsLeagueOfLegendsKey(_iconPack)) return PreloadLeagueOfLegendsAnimationsAsync(progress);
             if (GameStyleService.IsCustomModuleKey(_iconPack)) return PreloadCustomSequenceAsync(progress);
             if (GameStyleService.IsModernWarfare2019Key(_iconPack)
                 || GameStyleService.Current == GameStyleMode.ModernWarfare2019)

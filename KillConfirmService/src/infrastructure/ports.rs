@@ -14,7 +14,6 @@ use std::{
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 pub(crate) async fn bind_with_fallback(args: &mut Args) -> Result<Option<tokio::net::TcpListener>> {
-    const MAX_PORT_SCAN: u16 = 100;
     let target = args.port;
     let bind_target = format!("127.0.0.1:{target}");
 
@@ -43,18 +42,14 @@ pub(crate) async fn bind_with_fallback(args: &mut Args) -> Result<Option<tokio::
     }
 
     let mut last_error = None;
-    for offset in 1..=MAX_PORT_SCAN {
-        let candidate = target.saturating_add(offset);
-        if candidate == target {
-            break;
-        }
+    for candidate in fallback_ports(target) {
         let candidate_target = format!("127.0.0.1:{candidate}");
         match tokio::net::TcpListener::bind(&candidate_target).await {
             Ok(listener) => {
                 service_log(&format!(
-                    "port search bound to fallback {candidate_target} (skipped {offset} busy port(s))"
+                    "port search bound to fallback {candidate_target} (requested {target})"
                 ));
-                write_port_to_file(candidate);
+                write_port_to_file(candidate)?;
                 args.port = candidate;
                 bootstrap_log(&format!(
                     "effective port updated to {} after fallback",
@@ -72,11 +67,22 @@ pub(crate) async fn bind_with_fallback(args: &mut Args) -> Result<Option<tokio::
     let last = last_error
         .map(|error| format!("{error}"))
         .unwrap_or_else(|| "no candidates".to_string());
-    Err(anyhow::anyhow!(
-        "no free port found in range {target}..={}",
-        target.saturating_add(MAX_PORT_SCAN)
-    ))
+    Err(anyhow::anyhow!("no free fallback port found for {target}"))
     .with_context(|| format!("last bind error: {last}"))
+}
+
+fn fallback_ports(target: u16) -> impl Iterator<Item = u16> {
+    (1..=100).filter_map(move |n| target.checked_add(n))
+        .chain((18087..=19110).filter(move |&p| p < target || p > target.saturating_add(100)))
+}
+
+#[test]
+fn fallback_escapes_windows_exclusions_without_wrapping() {
+    assert_eq!(fallback_ports(10087).find(|p| *p > 10500), Some(18087));
+    assert_eq!(fallback_ports(65535).next(), Some(18087));
+    let ports: Vec<_> = fallback_ports(18087).collect();
+    assert!(!ports.contains(&18087));
+    assert_eq!(ports.len(), ports.iter().collect::<std::collections::HashSet<_>>().len());
 }
 
 pub(crate) fn log_local_port_owners(port: u16) {
@@ -246,17 +252,16 @@ pub(crate) fn read_port_search_from_file() -> Option<bool> {
     }
 }
 
-fn write_port_to_file(port: u16) {
+fn write_port_to_file(port: u16) -> Result<()> {
     let path = widget_port_file();
     if let Some(parent) = path.parent() {
         let _ = fs::create_dir_all(parent);
     }
-    if let Ok(mut file) = OpenOptions::new()
+    let mut file = OpenOptions::new()
         .create(true)
         .truncate(true)
         .write(true)
-        .open(&path)
-    {
-        let _ = file.write_all(port.to_string().as_bytes());
-    }
+        .open(&path)?;
+    file.write_all(port.to_string().as_bytes())?;
+    Ok(())
 }

@@ -147,6 +147,16 @@ namespace KillConfirmGameBar
                 case GameStyleMode.Csol:
                     panel = EnsureCsolAdvancedEffectsPanel();
                     break;
+                case GameStyleMode.Battlefield6:
+                case GameStyleMode.Calabiyau:
+                case GameStyleMode.Sanguosha:
+                case GameStyleMode.Titanfall2:
+                case GameStyleMode.WarThunder:
+                case GameStyleMode.Rdr2:
+                case GameStyleMode.Cod2022:
+                case GameStyleMode.LeagueOfLegends:
+                    panel = KillConfirmGameBar.Controls.GameStyles.ExtendedStylePanels.Create(GameStyleService.Current);
+                    break;
                 case GameStyleMode.Crossfire:
                 default:
                     panel = EnsureCrossfireAdvancedEffectsPanel();

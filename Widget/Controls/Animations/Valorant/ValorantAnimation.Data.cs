@@ -22,6 +22,7 @@ namespace KillConfirmGameBar.Controls
         private const CanvasImageInterpolation ValorantUpscaleInterpolation = CanvasImageInterpolation.Cubic;
         private static readonly object ValorantTextureCacheLock = new object();
         private static ValorantTextureSet _valorantCachedTextures;
+        private static string _valorantLoadingResourceRevision = string.Empty;
         private static string _valorantLoadingPackKey = string.Empty;
         private static Task<ValorantTextureSet> _valorantTextureLoadTask;
         private static CancellationTokenSource _valorantTextureLoadCancellation;

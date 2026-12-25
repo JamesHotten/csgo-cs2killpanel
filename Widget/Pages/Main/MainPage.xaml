@@ -127,6 +127,30 @@
                         <NavigationViewItem AutomationProperties.Name="自定义" Tag="custommodule" ToolTipService.ToolTip="自定义">
                             <NavigationViewItem.Icon><FontIcon FontFamily="Microsoft YaHei UI" FontSize="10" Glyph="自定义" /></NavigationViewItem.Icon>
                         </NavigationViewItem>
+                        <NavigationViewItem AutomationProperties.Name="战地 6" Tag="battlefield6" ToolTipService.ToolTip="战地 6">
+                            <NavigationViewItem.Icon><BitmapIcon ShowAsMonochrome="False" UriSource="ms-appx:///Assets/GameLogos/battlefield6.png" /></NavigationViewItem.Icon>
+                        </NavigationViewItem>
+                        <NavigationViewItem AutomationProperties.Name="卡拉彼丘" Tag="calabiyau" ToolTipService.ToolTip="卡拉彼丘">
+                            <NavigationViewItem.Icon><BitmapIcon ShowAsMonochrome="False" UriSource="ms-appx:///Assets/GameLogos/calabiyau.png" /></NavigationViewItem.Icon>
+                        </NavigationViewItem>
+                        <NavigationViewItem AutomationProperties.Name="三国杀" Tag="sanguosha" ToolTipService.ToolTip="三国杀">
+                            <NavigationViewItem.Icon><BitmapIcon ShowAsMonochrome="False" UriSource="ms-appx:///Assets/GameLogos/sanguosha.png" /></NavigationViewItem.Icon>
+                        </NavigationViewItem>
+                        <NavigationViewItem AutomationProperties.Name="泰坦陨落 2" Tag="titanfall2" ToolTipService.ToolTip="泰坦陨落 2">
+                            <NavigationViewItem.Icon><BitmapIcon ShowAsMonochrome="False" UriSource="ms-appx:///Assets/GameLogos/titanfall2.png" /></NavigationViewItem.Icon>
+                        </NavigationViewItem>
+                        <NavigationViewItem AutomationProperties.Name="战争雷霆" Tag="warthunder" ToolTipService.ToolTip="战争雷霆">
+                            <NavigationViewItem.Icon><BitmapIcon ShowAsMonochrome="False" UriSource="ms-appx:///Assets/GameLogos/warthunder.png" /></NavigationViewItem.Icon>
+                        </NavigationViewItem>
+                        <NavigationViewItem AutomationProperties.Name="荒野大镖客 2" Tag="rdr2" ToolTipService.ToolTip="荒野大镖客 2">
+                            <NavigationViewItem.Icon><BitmapIcon ShowAsMonochrome="False" UriSource="ms-appx:///Assets/GameLogos/rdr2.png" /></NavigationViewItem.Icon>
+                        </NavigationViewItem>
+                        <NavigationViewItem AutomationProperties.Name="使命召唤 2022" Tag="cod2022" ToolTipService.ToolTip="使命召唤 2022">
+                            <NavigationViewItem.Icon><BitmapIcon ShowAsMonochrome="False" UriSource="ms-appx:///Assets/GameLogos/cod2022.png" /></NavigationViewItem.Icon>
+                        </NavigationViewItem>
+                        <NavigationViewItem AutomationProperties.Name="英雄联盟" Tag="leagueoflegends" ToolTipService.ToolTip="英雄联盟">
+                            <NavigationViewItem.Icon><BitmapIcon ShowAsMonochrome="False" UriSource="ms-appx:///Assets/GameLogos/leagueoflegends.png" /></NavigationViewItem.Icon>
+                        </NavigationViewItem>
                     </NavigationView.MenuItems>
                 </NavigationView>
             </Border>
@@ -184,6 +208,14 @@
                                 <ComboBoxItem x:Name="Battlefield5StyleItem" Tag="battlefield5">Battlefield V (战地5)</ComboBoxItem>
                                 <ComboBoxItem x:Name="Battlefield4StyleItem" Tag="battlefield4">Battlefield 4 (战地4)</ComboBoxItem>
                                 <ComboBoxItem x:Name="Battlefield2042StyleItem" Tag="battlefield2042">Battlefield 2042 (战地2042)</ComboBoxItem>
+                                <ComboBoxItem Tag="battlefield6">战地 6</ComboBoxItem>
+                                <ComboBoxItem Tag="calabiyau">卡拉彼丘</ComboBoxItem>
+                                <ComboBoxItem Tag="sanguosha">三国杀</ComboBoxItem>
+                                <ComboBoxItem Tag="titanfall2">泰坦陨落 2</ComboBoxItem>
+                                <ComboBoxItem Tag="warthunder">战争雷霆</ComboBoxItem>
+                                <ComboBoxItem Tag="rdr2">荒野大镖客 2</ComboBoxItem>
+                                <ComboBoxItem Tag="cod2022">使命召唤 2022</ComboBoxItem>
+                                <ComboBoxItem Tag="leagueoflegends">英雄联盟</ComboBoxItem>
                                 <ComboBoxItem x:Name="PubgStyleItem" Tag="pubg">PUBG (绝地求生)</ComboBoxItem>
                                 <ComboBoxItem x:Name="DeltaForceStyleItem" Tag="deltaforce">Delta Force (三角洲行动)</ComboBoxItem>
                                 <ComboBoxItem x:Name="DoubaoStyleItem" Tag="doubao">Doubao (豆包)</ComboBoxItem>

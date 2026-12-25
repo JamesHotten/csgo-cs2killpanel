@@ -31,11 +31,11 @@ namespace KillConfirmGameBar
             }
             if (GameStyleService.Current == GameStyleMode.Overwatch
                 || GameStyleService.Current == GameStyleMode.Apex
-                || GameStyleService.Current == GameStyleMode.ModernWarfare2019)
+                || KillFeedbackFrameDefinition.HasUpperLayer(GameStyleService.Current))
             {
                 ApplyLegacyLowerCardTransform();
             }
-            if (GameStyleService.Current == GameStyleMode.ModernWarfare2019
+            if (KillFeedbackFrameDefinition.HasUpperLayer(GameStyleService.Current)
                 || GameStyleService.IsAuxiliaryKillMarkStyle(GameStyleService.Current))
             {
                 ApplyLegacyAuxiliaryTransform();

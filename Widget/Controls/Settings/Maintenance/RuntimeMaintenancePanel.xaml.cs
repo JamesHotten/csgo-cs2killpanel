@@ -18,9 +18,9 @@ namespace KillConfirmGameBar.Controls.Settings
     public sealed partial class RuntimeMaintenancePanel : UserControl
     {
         private const string AudioDeviceSettingKey = "AudioOutputDevice";
-        private static readonly Uri AudioDevicesUri = LocalServiceEndpoints.Build("/audio/devices");
-        private static readonly Uri AudioDeviceUri = LocalServiceEndpoints.Build("/audio/device");
-        private static readonly Uri ShutdownUri = LocalServiceEndpoints.Build("/shutdown");
+        private static Uri AudioDevicesUri => LocalServiceEndpoints.Build("/audio/devices");
+        private static Uri AudioDeviceUri => LocalServiceEndpoints.Build("/audio/device");
+        private static Uri ShutdownUri => LocalServiceEndpoints.Build("/shutdown");
         private bool _suppressAudioEvents;
         private bool _suppressDeveloperEvents;
 

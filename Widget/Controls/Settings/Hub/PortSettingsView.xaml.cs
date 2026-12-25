@@ -50,8 +50,8 @@ namespace KillConfirmGameBar.Controls.Settings
             HubPortCustomApplyButton.Content = isChinese ? "应用" : "Apply";
             HubPortAutoSearchLabel.Text = isChinese ? "端口冲突时自动切换" : "Auto-search free port";
             HubPortAutoSearchHint.Text = isChinese
-                ? "默认 10087 被占用时，自动顺延到下一个空闲端口（最多 +100）。"
-                : "If 10087 is held by another program, the service will scan forward to the next free port (up to +100).";
+                ? "先尝试后续 100 个端口，再尝试 18087–19110；仅同步未手动修改的插件 CFG。"
+                : "Try the next 100 ports, then 18087–19110. Only unmodified managed CFGs are synced.";
             HubPortStatusTitle.Text = isChinese ? "连接状态" : "CONNECTION STATUS";
             HubPortStatusBody.Text = isChinese
                 ? "下面是最近一次连接检查结果。"
@@ -115,7 +115,6 @@ namespace KillConfirmGameBar.Controls.Settings
             }
 
             await RefreshPortStateAsync();
-            await TryRefreshCounterStrikeCfgAsync();
             HubPortStatusMessage.Text = isChinese
                 ? (enabled
                     ? "自动切换已开启。服务运行后，端口将自动顺延。"
@@ -264,6 +263,7 @@ namespace KillConfirmGameBar.Controls.Settings
                 return;
             }
 
+            port = PortSettingsStore.CurrentPort;
             // Give the service a moment to bind and expose /port.
             for (int attempt = 0; attempt < 8; attempt++)
             {
@@ -277,26 +277,9 @@ namespace KillConfirmGameBar.Controls.Settings
 
             await RefreshPortStateAsync();
             UpdatePortButtons();
-            await TryRefreshCounterStrikeCfgAsync();
             HubPortStatusMessage.Text = isChinese
-                ? $"端口 {port} 已生效，cfg 文件已同步更新。"
-                : $"Port {port} is now active; the cfg file was refreshed.";
-        }
-
-        private static async Task TryRefreshCounterStrikeCfgAsync()
-        {
-            try
-            {
-                using (var client = await LocalServiceAuth.CreateHttpClientAsync())
-                {
-                    var uri = LocalServiceEndpoints.Build("/counter-strike/cfg?version=cs2");
-                    await client.PostAsync(uri, new HttpStringContent(string.Empty));
-                }
-            }
-            catch (Exception ex)
-            {
-                App.Log("Failed to refresh cfg after port change: " + ex.Message);
-            }
+                ? $"端口 {port} 已生效。请检查 CFG 状态并重启游戏。"
+                : $"Port {port} active. Check CFG status and restart the game.";
         }
 
         private sealed class PortButtonBinding

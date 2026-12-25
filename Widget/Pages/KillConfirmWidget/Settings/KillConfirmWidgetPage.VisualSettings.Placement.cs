@@ -76,7 +76,7 @@ namespace KillConfirmGameBar
 
             if (style == GameStyleMode.Overwatch
                 || style == GameStyleMode.Apex
-                || style == GameStyleMode.ModernWarfare2019)
+                || KillFeedbackFrameDefinition.HasUpperLayer(style))
             {
                 _legacyLowerCardHorizontalOffset = GetDefaultCardHorizontalOffset(style);
                 _legacyLowerCardVerticalOffset = GetDefaultCardVerticalOffset(style);
@@ -85,7 +85,7 @@ namespace KillConfirmGameBar
                 ApplyLegacyLowerCardTransform();
             }
 
-            if (style == GameStyleMode.ModernWarfare2019)
+            if (KillFeedbackFrameDefinition.HasUpperLayer(style))
             {
                 _legacyAuxiliaryHorizontalOffset =
                     GetDefaultModernWarfare2019UpperHorizontalOffset();
@@ -110,21 +110,21 @@ namespace KillConfirmGameBar
         private void LoadLegacyLowerCardPlacementSettings(ApplicationDataContainer localSettings)
         {
             bool apex = GameStyleService.Current == GameStyleMode.Apex;
-            bool modernWarfare2019 = GameStyleService.Current == GameStyleMode.ModernWarfare2019;
+            bool modernWarfare2019 = KillFeedbackFrameDefinition.HasUpperLayer(GameStyleService.Current);
             string horizontalKey = apex
                 ? ApexCardHorizontalOffsetSettingKey
                 : modernWarfare2019
-                    ? ModernWarfare2019LowerHorizontalOffsetSettingKey
+                    ? SplitPlacementKey(ModernWarfare2019LowerHorizontalOffsetSettingKey)
                     : OverwatchCardHorizontalOffsetSettingKey;
             string verticalKey = apex
                 ? ApexCardVerticalOffsetSettingKey
                 : modernWarfare2019
-                    ? ModernWarfare2019LowerVerticalOffsetSettingKey
+                    ? SplitPlacementKey(ModernWarfare2019LowerVerticalOffsetSettingKey)
                     : OverwatchCardVerticalOffsetSettingKey;
             string scaleKey = apex
                 ? ApexCardScaleSettingKey
                 : modernWarfare2019
-                    ? ModernWarfare2019LowerScaleSettingKey
+                    ? SplitPlacementKey(ModernWarfare2019LowerScaleSettingKey)
                     : OverwatchCardScaleSettingKey;
             _legacyLowerCardHorizontalOffset = ReadDoubleSetting(
                 localSettings,
@@ -155,6 +155,9 @@ namespace KillConfirmGameBar
                 case GameStyleMode.Battlefield1:
                 case GameStyleMode.Battlefield5:
                 case GameStyleMode.Battlefield4:
+                case GameStyleMode.Battlefield6:
+                case GameStyleMode.Calabiyau:
+                case GameStyleMode.Sanguosha:
                 case GameStyleMode.Battlefield2042:
                 case GameStyleMode.Pubg:
                 case GameStyleMode.DeltaForce:
@@ -202,7 +205,7 @@ namespace KillConfirmGameBar
         private static double GetDefaultCardHorizontalOffset(GameStyleMode style)
         {
             return style == GameStyleMode.Apex
-                || style == GameStyleMode.ModernWarfare2019
+                || KillFeedbackFrameDefinition.HasUpperLayer(style)
                     ? 0.79998779296875
                     : 0.0;
         }
@@ -244,21 +247,21 @@ namespace KillConfirmGameBar
         {
             ApplicationDataContainer localSettings = ApplicationData.Current.LocalSettings;
             bool apex = GameStyleService.Current == GameStyleMode.Apex;
-            bool modernWarfare2019 = GameStyleService.Current == GameStyleMode.ModernWarfare2019;
+            bool modernWarfare2019 = KillFeedbackFrameDefinition.HasUpperLayer(GameStyleService.Current);
             string horizontalKey = apex
                 ? ApexCardHorizontalOffsetSettingKey
                 : modernWarfare2019
-                    ? ModernWarfare2019LowerHorizontalOffsetSettingKey
+                    ? SplitPlacementKey(ModernWarfare2019LowerHorizontalOffsetSettingKey)
                     : OverwatchCardHorizontalOffsetSettingKey;
             string verticalKey = apex
                 ? ApexCardVerticalOffsetSettingKey
                 : modernWarfare2019
-                    ? ModernWarfare2019LowerVerticalOffsetSettingKey
+                    ? SplitPlacementKey(ModernWarfare2019LowerVerticalOffsetSettingKey)
                     : OverwatchCardVerticalOffsetSettingKey;
             string scaleKey = apex
                 ? ApexCardScaleSettingKey
                 : modernWarfare2019
-                    ? ModernWarfare2019LowerScaleSettingKey
+                    ? SplitPlacementKey(ModernWarfare2019LowerScaleSettingKey)
                     : OverwatchCardScaleSettingKey;
             localSettings.Values[horizontalKey] = _legacyLowerCardHorizontalOffset;
             localSettings.Values[verticalKey] = _legacyLowerCardVerticalOffset;
@@ -272,13 +275,13 @@ namespace KillConfirmGameBar
                 GameStyleService.IsAuxiliaryKillMarkStyle(GameStyleService.Current);
             string horizontalKey = battlefieldKillMark
                 ? GetAnimationStyleSettingKey(BattlefieldKillMarkHorizontalOffsetSettingKey)
-                : ModernWarfare2019UpperHorizontalOffsetSettingKey;
+                : SplitPlacementKey(ModernWarfare2019UpperHorizontalOffsetSettingKey);
             string verticalKey = battlefieldKillMark
                 ? GetAnimationStyleSettingKey(BattlefieldKillMarkVerticalOffsetSettingKey)
-                : ModernWarfare2019UpperVerticalOffsetSettingKey;
+                : SplitPlacementKey(ModernWarfare2019UpperVerticalOffsetSettingKey);
             string scaleKey = battlefieldKillMark
                 ? GetAnimationStyleSettingKey(BattlefieldKillMarkScaleSettingKey)
-                : ModernWarfare2019UpperScaleSettingKey;
+                : SplitPlacementKey(ModernWarfare2019UpperScaleSettingKey);
             _legacyAuxiliaryHorizontalOffset = ReadDoubleSetting(
                 localSettings,
                 horizontalKey,
@@ -308,19 +311,24 @@ namespace KillConfirmGameBar
                 GameStyleService.IsAuxiliaryKillMarkStyle(GameStyleService.Current);
             string horizontalKey = battlefieldKillMark
                 ? GetAnimationStyleSettingKey(BattlefieldKillMarkHorizontalOffsetSettingKey)
-                : ModernWarfare2019UpperHorizontalOffsetSettingKey;
+                : SplitPlacementKey(ModernWarfare2019UpperHorizontalOffsetSettingKey);
             string verticalKey = battlefieldKillMark
                 ? GetAnimationStyleSettingKey(BattlefieldKillMarkVerticalOffsetSettingKey)
-                : ModernWarfare2019UpperVerticalOffsetSettingKey;
+                : SplitPlacementKey(ModernWarfare2019UpperVerticalOffsetSettingKey);
             string scaleKey = battlefieldKillMark
                 ? GetAnimationStyleSettingKey(BattlefieldKillMarkScaleSettingKey)
-                : ModernWarfare2019UpperScaleSettingKey;
+                : SplitPlacementKey(ModernWarfare2019UpperScaleSettingKey);
             localSettings.Values[horizontalKey] =
                 _legacyAuxiliaryHorizontalOffset;
             localSettings.Values[verticalKey] =
                 _legacyAuxiliaryVerticalOffset;
             localSettings.Values[scaleKey] =
                 _legacyAuxiliaryScale;
+        }
+
+        private static string SplitPlacementKey(string key)
+        {
+            return GameStyleService.IsExtendedStyle(GameStyleService.Current) ? GetAnimationStyleSettingKey(key) : key;
         }
 
         private static string GetAnimationStyleSettingKey(string baseKey)
@@ -348,6 +356,30 @@ namespace KillConfirmGameBar
                     break;
                 case GameStyleMode.Battlefield4:
                     suffix = "Battlefield4";
+                    break;
+                case GameStyleMode.Battlefield6:
+                    suffix = "Battlefield6";
+                    break;
+                case GameStyleMode.Calabiyau:
+                    suffix = "Calabiyau";
+                    break;
+                case GameStyleMode.Sanguosha:
+                    suffix = "Sanguosha";
+                    break;
+                case GameStyleMode.Titanfall2:
+                    suffix = "Titanfall2";
+                    break;
+                case GameStyleMode.WarThunder:
+                    suffix = "WarThunder";
+                    break;
+                case GameStyleMode.Rdr2:
+                    suffix = "Rdr2";
+                    break;
+                case GameStyleMode.Cod2022:
+                    suffix = "Cod2022";
+                    break;
+                case GameStyleMode.LeagueOfLegends:
+                    suffix = "LeagueOfLegends";
                     break;
                 case GameStyleMode.Battlefield2042:
                     suffix = "Battlefield2042";

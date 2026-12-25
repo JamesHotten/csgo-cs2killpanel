@@ -305,6 +305,14 @@
             <ComboBoxItem x:Name="Battlefield5StyleItem" x:FieldModifier="public" Tag="battlefield5">BF5</ComboBoxItem>
             <ComboBoxItem x:Name="Battlefield4StyleItem" x:FieldModifier="public" Tag="battlefield4">BF4</ComboBoxItem>
             <ComboBoxItem x:Name="Battlefield2042StyleItem" x:FieldModifier="public" Tag="battlefield2042">2042</ComboBoxItem>
+            <ComboBoxItem Tag="battlefield6">战地 6</ComboBoxItem>
+            <ComboBoxItem Tag="calabiyau">卡拉彼丘</ComboBoxItem>
+            <ComboBoxItem Tag="sanguosha">三国杀</ComboBoxItem>
+            <ComboBoxItem Tag="titanfall2">泰坦陨落 2</ComboBoxItem>
+            <ComboBoxItem Tag="warthunder">战争雷霆</ComboBoxItem>
+            <ComboBoxItem Tag="rdr2">荒野大镖客 2</ComboBoxItem>
+            <ComboBoxItem Tag="cod2022">使命召唤 2022</ComboBoxItem>
+            <ComboBoxItem Tag="leagueoflegends">英雄联盟</ComboBoxItem>
             <ComboBoxItem x:Name="PubgStyleItem" x:FieldModifier="public" Tag="pubg">PUBG</ComboBoxItem>
             <ComboBoxItem x:Name="DeltaForceStyleItem" x:FieldModifier="public" Tag="deltaforce">DF</ComboBoxItem>
             <ComboBoxItem x:Name="DoubaoStyleItem" x:FieldModifier="public" Tag="doubao">豆包</ComboBoxItem>

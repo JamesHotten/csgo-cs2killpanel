@@ -103,7 +103,7 @@ pub async fn play_audio(
 
         // Only the audio context is rerouted. The published event keeps its original
         // headshot/knife/assist flags, so visuals and text remain unchanged.
-        let ctx = SoundContext {
+        let mut ctx = SoundContext {
             kill_count: if route_to_common { 1 } else { audio_kill_count },
             is_headshot: is_headshot && !route_to_common && !route_to_custom,
             is_first_kill: effective_first_kill && !route_to_common && !route_to_custom,
@@ -139,6 +139,13 @@ pub async fn play_audio(
                 .crossfire_grenade_special_audio_priority
                 .load(Ordering::Relaxed),
         };
+
+        if preset.manifest.as_ref().is_some_and(|m| m.is_sanguosha_style()) {
+            let priorities = &app_state_clone.sanguosha_priorities;
+            ctx.headshot_priority = priorities[0].load(Ordering::Relaxed);
+            ctx.knife_priority = priorities[1].load(Ordering::Relaxed);
+            ctx.grenade_priority = priorities[2].load(Ordering::Relaxed);
+        }
 
         // Custom packs use generated keys (for example
         // custom_dagoujiao_voice_<guid>), so identify game-specific routing by

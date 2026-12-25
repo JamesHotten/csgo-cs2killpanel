@@ -51,11 +51,13 @@ namespace KillConfirmGameBar.Services
             foreach (GameStyleMode style in System.Enum.GetValues(typeof(GameStyleMode)))
             {
                 bool split = style == GameStyleMode.Overwatch || style == GameStyleMode.Apex
-                    || style == GameStyleMode.ModernWarfare2019;
+                    || style == GameStyleMode.ModernWarfare2019
+                    || style == GameStyleMode.Titanfall2 || style == GameStyleMode.WarThunder || style == GameStyleMode.Rdr2 || style == GameStyleMode.Cod2022 || style == GameStyleMode.LeagueOfLegends;
                 var usedSlots = new System.Collections.Generic.HashSet<LegacyFeedbackPlacementSlot>();
                 foreach (KillFeedbackLayer layer in System.Enum.GetValues(typeof(KillFeedbackLayer)))
                 {
-                    bool supported = layer != KillFeedbackLayer.Upper || style == GameStyleMode.ModernWarfare2019;
+                    bool supported = layer != KillFeedbackLayer.Upper || style == GameStyleMode.ModernWarfare2019
+                    || style == GameStyleMode.Titanfall2 || style == GameStyleMode.WarThunder || style == GameStyleMode.Rdr2 || style == GameStyleMode.Cod2022 || style == GameStyleMode.LeagueOfLegends;
                     Check(KillFeedbackFrameDefinition.IsSupported(style, layer) == supported,
                         "Incorrect frame availability: " + style + "/" + layer);
                     if (!supported)

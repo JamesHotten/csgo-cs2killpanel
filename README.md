@@ -12,7 +12,7 @@ This repository is the continued development fork at [JamesHotten/csgo-cs2killpa
 
 - Xbox Game Bar overlay with configurable position, scale, audio volume, and output device.
 - Normal kill, headshot, knife kill, first kill, final kill, round win, and round loss events.
-- CrossFire, Valorant, CSOL, Battlefield 1/4/5/2042, PUBG, Delta Force, Overwatch, Modern Warfare 2019, Apex, Doubao, Dagoujiao, and Custom Module presentation styles.
+- 23 presentation styles: CrossFire, Valorant, CSOL, Battlefield 1/4/5/2042/6, PUBG, Delta Force, Overwatch, Modern Warfare 2019, Apex, Doubao, Dagoujiao, Custom Module, Calabiyau, Sanguosha, COD 2022, Titanfall 2, League of Legends, Red Dead Redemption 2 and War Thunder.
 - Importable CrossFire full-event suites and Valorant finisher packs; their large media files stay outside the application package.
 - Native resource-pack grids support drag-and-drop ordering, pack download links, Valorant icon-pack editing, and in-place Valorant audio-pack editing/repair.
 - Native Valorant animation playback with headshot crosshair continuation and per-style crosshair-center offsets.

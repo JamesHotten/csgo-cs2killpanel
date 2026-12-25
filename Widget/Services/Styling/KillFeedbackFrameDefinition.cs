@@ -19,18 +19,28 @@ namespace KillConfirmGameBar.Services
 
     internal static class KillFeedbackFrameDefinition
     {
+        public static bool HasUpperLayer(GameStyleMode style)
+        {
+            return style == GameStyleMode.ModernWarfare2019
+                || style == GameStyleMode.Titanfall2
+                || style == GameStyleMode.WarThunder
+                || style == GameStyleMode.Rdr2
+                || style == GameStyleMode.Cod2022
+                || style == GameStyleMode.LeagueOfLegends;
+        }
+
         public static KillFeedbackLayer GetLegacyPrimaryLayer(GameStyleMode style)
         {
             return style == GameStyleMode.Overwatch
                 || style == GameStyleMode.Apex
-                || style == GameStyleMode.ModernWarfare2019
+                || HasUpperLayer(style)
                     ? KillFeedbackLayer.Crosshair
                     : KillFeedbackLayer.Lower;
         }
 
         public static KillFeedbackLayer GetLegacyAuxiliaryLayer(GameStyleMode style)
         {
-            return style == GameStyleMode.ModernWarfare2019
+            return HasUpperLayer(style)
                 ? KillFeedbackLayer.Upper
                 : KillFeedbackLayer.Crosshair;
         }
@@ -39,7 +49,7 @@ namespace KillConfirmGameBar.Services
         {
             return layer == KillFeedbackLayer.Crosshair
                 || layer == KillFeedbackLayer.Lower
-                || (layer == KillFeedbackLayer.Upper && style == GameStyleMode.ModernWarfare2019);
+                || (layer == KillFeedbackLayer.Upper && HasUpperLayer(style));
         }
 
         public static LegacyFeedbackPlacementSlot GetLegacyPlacementSlot(

@@ -29,6 +29,14 @@ namespace KillConfirmGameBar.Controls
             ResetBattlefield5ScrollingState();
             ResetBattlefield4HudState();
             ResetBattlefield2042HudState();
+            _isCalabiyauActive = false;
+            ResetBattlefield6HudState();
+            ResetSanguoshaState();
+            ResetTitanfall2State();
+            ResetWarThunderState();
+            ResetRdr2State();
+            ResetCod2022State();
+            ResetLeagueOfLegendsState();
             ResetPubgHudState();
             ResetDeltaForceHudState();
             ResetDoubaoState();

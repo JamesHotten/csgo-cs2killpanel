@@ -92,8 +92,20 @@ namespace KillConfirmGameBar.Services
                     return string.Equals(text, "1", StringComparison.Ordinal)
                         || string.Equals(text, "true", StringComparison.OrdinalIgnoreCase);
                 }
-                return false;
+                return CurrentPort == DefaultPort;
             }
+        }
+
+        internal static int ReadEffectivePort()
+        {
+            try
+            {
+                string path = Path.Combine(ApplicationData.Current.LocalFolder.Path, PortFileName);
+                if (TryParsePort(File.ReadAllText(path), out int port)) return port;
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            return CurrentPort;
         }
 
         public static async Task SetAutoSearchAsync(bool enabled)

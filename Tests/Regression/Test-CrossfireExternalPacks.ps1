@@ -41,7 +41,11 @@ namespace KillConfirmGameBar.Services {
    CrossfireExternalAssetService.RefreshCatalog(catalog);
    CrossfireExternalAssetService.RefreshCatalog(catalog);
    if(catalog.IconPacks.Count!=15||catalog.VoicePacks.Count!=11||catalog.IconPacks.Count(p=>p.IsBuiltIn)!=6||catalog.VoicePacks.Any(p=>p.IsBuiltIn))throw new Exception("Discovery, duplicate prevention or built-in fallback failed");
-   foreach(var icon in catalog.IconPacks.Where(p=>p.FolderPath!=null)) {
+   foreach(var icon in catalog.IconPacks.Where(p=>p.IsBuiltIn)) {
+    foreach(string name in new[]{"badge_headshot.png","badge_multi1.png","badge_c4.png","badge_c4defuse.png","badge_grenade.png"})
+     if(!File.Exists(Path.Combine(icon.FolderPath,name)))throw new Exception("Missing bundled fallback: "+icon.Key+"/"+name);
+   }
+   foreach(var icon in catalog.IconPacks.Where(p=>!p.IsBuiltIn && p.FolderPath!=null)) {
     foreach(string name in new[]{"pack_head.png","badge_multi1.png","badge_c4.png","badge_c4defuse.png","badge_grenade.png","KillMark_Upgrade1.png","multi2_fx.png","badge_assault1.png"})
      if(!File.Exists(Path.Combine(icon.FolderPath,name)))throw new Exception("Missing layer: "+icon.Key+"/"+name);
    }
@@ -52,6 +56,7 @@ namespace KillConfirmGameBar.Services {
 }
 '@
 Add-Type -TypeDefinition ($service + $models + $shim)
+[Windows.ApplicationModel.Package]::Current.InstalledLocation.Path = Join-Path $root 'Widget'
 $temp = Join-Path $root ('Output/Tests/CrossfireExternal-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $temp -Force | Out-Null
 $sandbox = Join-Path $temp 'LocalState'

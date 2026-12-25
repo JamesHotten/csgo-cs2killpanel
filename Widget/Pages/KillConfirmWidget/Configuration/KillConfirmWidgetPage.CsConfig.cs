@@ -17,6 +17,47 @@ namespace KillConfirmGameBar
 {
     public sealed partial class KillConfirmWidgetPage
     {
+        internal static async Task SyncManagedPortsAsync(int previous)
+        {
+            string oldText = GsiConfigTextTemplate.Replace(GsiServiceUriToken, "http://127.0.0.1:" + previous + "/");
+            string newText = GsiConfigTextTemplate.Replace(GsiServiceUriToken, LocalServiceEndpoints.BaseUri + "/");
+            foreach (bool legacy in new[] { false, true })
+            {
+                string version = legacy ? "csgo_legacy" : "cs2";
+                try
+                {
+                    using (var client = await LocalServiceAuth.CreateHttpClientAsync())
+                    using (var content = new HttpStringContent(string.Empty))
+                    using (var response = await client.PostAsync(LocalServiceEndpoints.Build(
+                        "/counter-strike/cfg?version=" + version + "&previous_port=" + previous), content))
+                        App.Log("Managed CFG sync " + version + ": " + response.StatusCode);
+                }
+                catch (Exception ex) { App.Log("Steam CFG sync: " + ex.Message); }
+                try
+                {
+                    var key = legacy ? CsgoLegacyInstallFolderTokenSettingKey : Cs2InstallFolderTokenSettingKey;
+                    var token = ApplicationData.Current.LocalSettings.Values[key] as string;
+                    if (string.IsNullOrWhiteSpace(token)) continue;
+                    var root = await StorageApplicationPermissions.FutureAccessList.GetFolderAsync(token);
+                    var paths = legacy ? new[] { @"csgo\cfg", "cfg", "" }
+                        : new[] { @"game\csgo\cfg", @"csgo\cfg", "cfg", "" };
+                    foreach (string path in paths)
+                    {
+                        try
+                        {
+                            var folder = path.Length == 0 ? root : await root.GetFolderAsync(path);
+                            var file = await folder.TryGetItemAsync(GsiConfigFileName) as StorageFile;
+                            if (file != null && await FileIO.ReadTextAsync(file) == oldText)
+                                await FileIO.WriteTextAsync(file, newText);
+                        }
+                        catch (System.IO.FileNotFoundException) { }
+                        catch (System.IO.DirectoryNotFoundException) { }
+                    }
+                }
+                catch (Exception ex) { App.Log("Selected CFG sync " + version + ": " + ex.Message); }
+            }
+        }
+
         private const string SteamFolderName = "steam";
         private const string SteamAppsFolderName = "steamapps";
         private const string CommonFolderName = "common";

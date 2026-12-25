@@ -50,7 +50,7 @@ async fn main() {
         }
     }
     if !args.auto_search_port {
-        if let Some(enabled) = read_port_search_from_file() {
+        if let Some(enabled) = read_port_search_from_file().or_else(|| (args.exit_with_ui && args.port == 10087).then_some(true)) {
             if enabled {
                 args.auto_search_port = true;
                 bootstrap_log("auto-search-port resolved from widget file: enabled");

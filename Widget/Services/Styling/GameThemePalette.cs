@@ -3,7 +3,7 @@ using Windows.UI.Xaml.Media;
 
 namespace KillConfirmGameBar.Services
 {
-    internal sealed class GameThemePalette
+    internal sealed partial class GameThemePalette
     {
         public Color Shell { get; set; }
         public Color Panel { get; set; }
@@ -45,6 +45,13 @@ namespace KillConfirmGameBar.Services
                     return Battlefield5;
                 case GameStyleMode.Battlefield4:
                     return Battlefield4;
+                case GameStyleMode.Battlefield6: return Battlefield6;
+                case GameStyleMode.Sanguosha: return Sanguosha;
+                case GameStyleMode.Titanfall2: return Titanfall2;
+                case GameStyleMode.WarThunder: return WarThunder;
+                case GameStyleMode.Rdr2: return Rdr2;
+                case GameStyleMode.Cod2022: return Cod2022;
+                case GameStyleMode.LeagueOfLegends: return LeagueOfLegends;
                 case GameStyleMode.Battlefield2042:
                     return Battlefield2042;
                 case GameStyleMode.Pubg:

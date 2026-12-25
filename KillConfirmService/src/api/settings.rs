@@ -312,6 +312,11 @@ pub async fn set_streak_settings(
         app_state
             .assist_audio_enabled
             .store(request.assist_audio_enabled, Ordering::Relaxed);
+        if let Some(priorities) = request.sanguosha_priorities {
+            for (target, value) in app_state.sanguosha_priorities.iter().zip(priorities) {
+                target.store(value, Ordering::Relaxed);
+            }
+        }
         app_state
             .assist_audio_setting_active
             .store(request.assist_audio_setting_active, Ordering::Relaxed);

@@ -1,6 +1,7 @@
 using Windows.Storage;
 
 namespace KillConfirmGameBar.Services
+
 {
     internal enum GameStyleMode
     {
@@ -18,11 +19,29 @@ namespace KillConfirmGameBar.Services
         DeltaForce,
         Doubao,
         Dagoujiao,
-        CustomModule
+        CustomModule,
+        Battlefield6,
+        Calabiyau,
+        Sanguosha,
+        Titanfall2,
+        WarThunder,
+        Rdr2,
+        Cod2022,
+        LeagueOfLegends
     }
 
     internal static partial class GameStyleService
     {
+        internal static bool IsExtendedStyle(GameStyleMode mode)
+            => mode == GameStyleMode.Battlefield6
+                || mode == GameStyleMode.Calabiyau
+                || mode == GameStyleMode.Sanguosha
+                || mode == GameStyleMode.Titanfall2
+                || mode == GameStyleMode.WarThunder
+                || mode == GameStyleMode.Rdr2
+                || mode == GameStyleMode.Cod2022
+                || mode == GameStyleMode.LeagueOfLegends;
+
         public const string SettingKey = "GameStyleMode";
         public static event System.EventHandler<GameStyleMode> Changed;
 
@@ -55,8 +74,12 @@ namespace KillConfirmGameBar.Services
                     return "overwatch";
                 case GameStyleMode.ModernWarfare2019:
                     return "modernwarfare2019";
+                case GameStyleMode.Cod2022:
+                    return "cod2022";
                 case GameStyleMode.Apex:
                     return "apex";
+                case GameStyleMode.Titanfall2:
+                    return "titanfall2";
                 case GameStyleMode.Battlefield1:
                     return "battlefield1";
                 case GameStyleMode.Battlefield5:
@@ -65,16 +88,28 @@ namespace KillConfirmGameBar.Services
                     return "battlefield4";
                 case GameStyleMode.Battlefield2042:
                     return "battlefield2042";
+                case GameStyleMode.Battlefield6:
+                    return "battlefield6";
+                case GameStyleMode.WarThunder:
+                    return "warthunder";
                 case GameStyleMode.Pubg:
                     return "pubg";
                 case GameStyleMode.DeltaForce:
                     return "deltaforce";
+                case GameStyleMode.Rdr2:
+                    return "rdr2";
+                case GameStyleMode.Calabiyau:
+                    return "calabiyau";
                 case GameStyleMode.CustomModule:
                     return "custommodule";
                 case GameStyleMode.Doubao:
                     return "doubao";
                 case GameStyleMode.Dagoujiao:
                     return "dagoujiao";
+                case GameStyleMode.Sanguosha:
+                    return "sanguosha";
+                case GameStyleMode.LeagueOfLegends:
+                    return "leagueoflegends";
                 case GameStyleMode.Csol:
                     return "csol";
                 case GameStyleMode.Crossfire:
@@ -93,8 +128,12 @@ namespace KillConfirmGameBar.Services
                     return "守望先锋";
                 case GameStyleMode.ModernWarfare2019:
                     return "使命召唤：现代战争 2019";
+                case GameStyleMode.Cod2022:
+                    return "使命召唤：现代战争 II";
                 case GameStyleMode.Apex:
                     return "Apex 英雄";
+                case GameStyleMode.Titanfall2:
+                    return "泰坦陨落 2";
                 case GameStyleMode.Battlefield1:
                     return "战地1";
                 case GameStyleMode.Battlefield5:
@@ -103,16 +142,28 @@ namespace KillConfirmGameBar.Services
                     return "战地4";
                 case GameStyleMode.Battlefield2042:
                     return "战地2042";
+                case GameStyleMode.Battlefield6:
+                    return "战地6";
+                case GameStyleMode.WarThunder:
+                    return "战争雷霆";
                 case GameStyleMode.Pubg:
                     return "PUBG";
                 case GameStyleMode.DeltaForce:
                     return "三角洲";
+                case GameStyleMode.Rdr2:
+                    return "荒野大镖客 2";
+                case GameStyleMode.Calabiyau:
+                    return "卡拉彼丘";
                 case GameStyleMode.CustomModule:
                     return "自定义";
                 case GameStyleMode.Doubao:
                     return "豆包";
                 case GameStyleMode.Dagoujiao:
                     return "大狗叫";
+                case GameStyleMode.Sanguosha:
+                    return "三国杀";
+                case GameStyleMode.LeagueOfLegends:
+                    return "英雄联盟";
                 case GameStyleMode.Csol:
                     return "CSOL";
                 case GameStyleMode.Crossfire:
@@ -135,10 +186,27 @@ namespace KillConfirmGameBar.Services
                 case "mw2019":
                 case "mw19":
                     return GameStyleMode.ModernWarfare2019;
+                case "cod2022":
+                case "cod19":
+                case "mw2022":
+                case "mw22":
+                case "mwii":
+                case "modernwarfare2":
+                case "modernwarfare2022":
+                case "现代战争2022":
+                case "使命召唤19":
+                    return GameStyleMode.Cod2022;
                 case "apex":
                 case "apexlegends":
                 case "apex_legends":
                     return GameStyleMode.Apex;
+                case "titanfall2":
+                case "titanfall_2":
+                case "titanfall":
+                case "tf2":
+                case "泰坦陨落":
+                case "泰坦陨落2":
+                    return GameStyleMode.Titanfall2;
                 case "battlefield1":
                 case "bf1":
                     return GameStyleMode.Battlefield1;
@@ -152,12 +220,34 @@ namespace KillConfirmGameBar.Services
                 case "bf2042":
                 case "2042":
                     return GameStyleMode.Battlefield2042;
+                case "battlefield6":
+                case "battlefield_6":
+                case "bf6":
+                    return GameStyleMode.Battlefield6;
+                case "warthunder":
+                case "war_thunder":
+                case "wt":
+                case "战争雷霆":
+                case "战雷":
+                    return GameStyleMode.WarThunder;
                 case "pubg":
                     return GameStyleMode.Pubg;
                 case "deltaforce":
                 case "delta":
                 case "df":
                     return GameStyleMode.DeltaForce;
+                case "rdr2":
+                case "reddeadredemption2":
+                case "reddead2":
+                case "red_dead_redemption_2":
+                case "荒野大镖客2":
+                case "荒野大镖客":
+                case "大表哥2":
+                    return GameStyleMode.Rdr2;
+                case "calabiyau":
+                case "strinova":
+                case "卡拉彼丘":
+                    return GameStyleMode.Calabiyau;
                 case "custommodule":
                     return GameStyleMode.CustomModule;
                 case "doubao":
@@ -166,6 +256,15 @@ namespace KillConfirmGameBar.Services
                 case "dagoujiao":
                 case "大狗叫":
                     return GameStyleMode.Dagoujiao;
+                case "sanguosha":
+                case "三国杀":
+                case "sgs":
+                    return GameStyleMode.Sanguosha;
+                case "leagueoflegends":
+                case "league_of_legends":
+                case "lol":
+                case "英雄联盟":
+                    return GameStyleMode.LeagueOfLegends;
                 case "csol":
                     return GameStyleMode.Csol;
                 case "crossfire":
@@ -200,6 +299,19 @@ namespace KillConfirmGameBar.Services
                 || value.StartsWith("custom_apex_icon_", System.StringComparison.OrdinalIgnoreCase);
         }
 
+        public static bool IsTitanfall2Key(string key)
+        {
+            string value = (key ?? string.Empty).Trim();
+            return string.Equals(value, "titanfall2", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "titanfall_2", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "titanfall", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "tf2", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "titanfall2_icon_standard", System.StringComparison.OrdinalIgnoreCase)
+                || value.StartsWith("titanfall2_sfx_", System.StringComparison.OrdinalIgnoreCase)
+                || value.StartsWith("titanfall2_voice_", System.StringComparison.OrdinalIgnoreCase)
+                || value.StartsWith("custom_titanfall2_", System.StringComparison.OrdinalIgnoreCase);
+        }
+
         public static bool IsModernWarfare2019Key(string key)
         {
             string value = (key ?? string.Empty).Trim();
@@ -211,11 +323,79 @@ namespace KillConfirmGameBar.Services
                 || value.StartsWith("custom_modernwarfare2019_icon_", System.StringComparison.OrdinalIgnoreCase);
         }
 
+        public static bool IsCod2022Key(string key)
+        {
+            string value = (key ?? string.Empty).Trim();
+            return string.Equals(value, "cod2022", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "cod19", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "mw2022", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "mw22", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "mwii", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "modernwarfare2", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "modernwarfare2022", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "cod2022_icon_standard", System.StringComparison.OrdinalIgnoreCase)
+                || value.StartsWith("cod2022_sfx_", System.StringComparison.OrdinalIgnoreCase)
+                || value.StartsWith("cod2022_voice_", System.StringComparison.OrdinalIgnoreCase)
+                || value.StartsWith("cod2022_icon_", System.StringComparison.OrdinalIgnoreCase)
+                || value.StartsWith("custom_cod2022_", System.StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool IsLeagueOfLegendsKey(string key)
+        {
+            string value = (key ?? string.Empty).Trim();
+            return string.Equals(value, "leagueoflegends", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "league_of_legends", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "lol", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "英雄联盟", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "leagueoflegends_icon_standard", System.StringComparison.OrdinalIgnoreCase)
+                || value.StartsWith("leagueoflegends_sfx_", System.StringComparison.OrdinalIgnoreCase)
+                || value.StartsWith("leagueoflegends_voice_", System.StringComparison.OrdinalIgnoreCase)
+                || value.StartsWith("leagueoflegends_icon_", System.StringComparison.OrdinalIgnoreCase)
+                || value.StartsWith("custom_leagueoflegends_", System.StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool IsRdr2Key(string key)
+        {
+            string value = (key ?? string.Empty).Trim();
+            return string.Equals(value, "rdr2", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "reddeadredemption2", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "reddead2", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "red_dead_redemption_2", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "荒野大镖客2", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "荒野大镖客", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "大表哥2", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "rdr2_icon_standard", System.StringComparison.OrdinalIgnoreCase)
+                || value.StartsWith("rdr2_sfx_", System.StringComparison.OrdinalIgnoreCase)
+                || value.StartsWith("rdr2_voice_", System.StringComparison.OrdinalIgnoreCase)
+                || value.StartsWith("rdr2_icon_", System.StringComparison.OrdinalIgnoreCase)
+                || value.StartsWith("custom_rdr2_", System.StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool IsWarThunderKey(string key)
+        {
+            string value = (key ?? string.Empty).Trim();
+            return string.Equals(value, "warthunder", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "war_thunder", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "wt", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "战争雷霆", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "战雷", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "warthunder_icon_standard", System.StringComparison.OrdinalIgnoreCase)
+                || value.StartsWith("warthunder_sfx_", System.StringComparison.OrdinalIgnoreCase)
+                || value.StartsWith("warthunder_voice_", System.StringComparison.OrdinalIgnoreCase)
+                || value.StartsWith("warthunder_icon_", System.StringComparison.OrdinalIgnoreCase)
+                || value.StartsWith("custom_warthunder_", System.StringComparison.OrdinalIgnoreCase);
+        }
+
         public static bool SupportsCrosshairAreaEffect(GameStyleMode mode)
         {
             return mode == GameStyleMode.Overwatch
                 || mode == GameStyleMode.ModernWarfare2019
+                || mode == GameStyleMode.Cod2022
                 || mode == GameStyleMode.Apex
+                || mode == GameStyleMode.Titanfall2
+                || mode == GameStyleMode.LeagueOfLegends
+                || mode == GameStyleMode.Rdr2
+                || mode == GameStyleMode.WarThunder
                 || IsAuxiliaryKillMarkStyle(mode);
         }
 
@@ -226,6 +406,7 @@ namespace KillConfirmGameBar.Services
                 || mode == GameStyleMode.Pubg
                 || mode == GameStyleMode.Csol
                 || mode == GameStyleMode.Valorant
+                || mode == GameStyleMode.Calabiyau
                 || mode == GameStyleMode.CustomModule
                 || mode == GameStyleMode.Doubao
                 || mode == GameStyleMode.Dagoujiao;
@@ -237,6 +418,7 @@ namespace KillConfirmGameBar.Services
                 || mode == GameStyleMode.Battlefield5
                 || mode == GameStyleMode.Battlefield4
                 || mode == GameStyleMode.Battlefield2042
+                || mode == GameStyleMode.Battlefield6
                 || mode == GameStyleMode.DeltaForce;
         }
 
@@ -278,12 +460,37 @@ namespace KillConfirmGameBar.Services
                 || string.Equals(value, "2042", System.StringComparison.OrdinalIgnoreCase);
         }
 
+        public static bool IsBattlefield6Key(string key)
+        {
+            string value = (key ?? string.Empty).Trim();
+            return string.Equals(value, "battlefield6", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "battlefield_6", System.StringComparison.OrdinalIgnoreCase)
+                || string.Equals(value, "bf6", System.StringComparison.OrdinalIgnoreCase);
+        }
+
         public static bool IsDeltaForceKey(string key)
         {
             string value = (key ?? string.Empty).Trim();
             return string.Equals(value, "deltaforce", System.StringComparison.OrdinalIgnoreCase)
                 || string.Equals(value, "delta", System.StringComparison.OrdinalIgnoreCase)
                 || string.Equals(value, "df", System.StringComparison.OrdinalIgnoreCase);
+        }
+
+        public static bool IsCalabiyauKey(string key)
+        {
+            return string.Equals(key, "calabiyau", System.StringComparison.OrdinalIgnoreCase)
+                || (key ?? "").StartsWith("calabiyau_sfx_", System.StringComparison.OrdinalIgnoreCase)
+                || (key ?? "").StartsWith("calabiyau_voice_", System.StringComparison.OrdinalIgnoreCase)
+                || (key ?? "").StartsWith("custom_calabiyau_audio_", System.StringComparison.OrdinalIgnoreCase)
+                || KillConfirmCompatibility.Contracts.CalabiyauPacks.Find(key) != null;
+        }
+
+        public static bool IsCalabiyauKillEvent(KillEvent value)
+        {
+            return value != null && value.IsCombatEvent && !value.IsAssist && value.KillCount > 0
+                && (string.IsNullOrEmpty(value.EventKind)
+                    || string.Equals(value.EventKind, "kill", System.StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(value.EventKind, "kill_confirmation", System.StringComparison.OrdinalIgnoreCase));
         }
 
         public static bool IsCustomModuleKey(string key)
@@ -319,16 +526,97 @@ namespace KillConfirmGameBar.Services
 
         public static bool IsModPresetGameKey(string key)
         {
-            return IsBattlefield1Key(key)
+            return IsCalabiyauKey(key)
+                || IsBattlefield1Key(key)
                 || IsBattlefield5Key(key)
                 || IsBattlefield4Key(key)
                 || IsBattlefield2042Key(key)
+                || IsBattlefield6Key(key)
                 || IsPubgKey(key)
                 || IsDeltaForceKey(key)
                 || IsDoubaoKey(key)
+                || IsSanguoshaKey(key)
                 || IsOverwatchKey(key)
                 || IsModernWarfare2019Key(key)
-                || IsApexKey(key);
+                || IsCod2022Key(key)
+                || IsApexKey(key)
+                || IsTitanfall2Key(key)
+                || IsLeagueOfLegendsKey(key)
+                || IsRdr2Key(key)
+                || IsWarThunderKey(key);
+        }
+
+        public static string ToCategoryKey(GameStyleMode mode)
+        {
+            switch (mode)
+            {
+                case GameStyleMode.Crossfire:
+                case GameStyleMode.Csol:
+                case GameStyleMode.Valorant:
+                    return "traditional";
+                case GameStyleMode.Overwatch:
+                case GameStyleMode.Apex:
+                case GameStyleMode.Titanfall2:
+                case GameStyleMode.Calabiyau:
+                    return "hero";
+                case GameStyleMode.Pubg:
+                case GameStyleMode.DeltaForce:
+                case GameStyleMode.Rdr2:
+                    return "survival";
+                case GameStyleMode.Battlefield4:
+                case GameStyleMode.Battlefield1:
+                case GameStyleMode.Battlefield5:
+                case GameStyleMode.Battlefield2042:
+                case GameStyleMode.Battlefield6:
+                case GameStyleMode.WarThunder:
+                    return "battlefield";
+                case GameStyleMode.ModernWarfare2019:
+                case GameStyleMode.Cod2022:
+                    return "cod";
+                case GameStyleMode.Sanguosha:
+                case GameStyleMode.LeagueOfLegends:
+                    return "cardmoba";
+                default:
+                    return "meme";
+            }
+        }
+
+        public static string ToCategoryDisplayName(string categoryKey, bool isChinese)
+        {
+            switch (categoryKey)
+            {
+                case "traditional":
+                    return isChinese ? "传统射击" : "Traditional Shooters";
+                case "hero":
+                    return isChinese ? "英雄射击" : "Hero Shooters";
+                case "survival":
+                    return isChinese ? "求生搜打撤" : "Survival & Extraction";
+                case "battlefield":
+                    return isChinese ? "战地系列" : "Battlefield Series";
+                case "cod":
+                    return isChinese ? "使命召唤系列" : "Call of Duty Series";
+                case "cardmoba":
+                    return isChinese ? "棋牌MOBA" : "Card & MOBA";
+                default:
+                    return isChinese ? "MEME/自定义" : "MEME / Custom";
+            }
+        }
+
+        public static string ToCategoryLogoUri(string categoryKey)
+        {
+            switch (categoryKey)
+            {
+                case "traditional":
+                case "hero":
+                case "survival":
+                case "battlefield":
+                case "cod":
+                case "cardmoba":
+                case "meme":
+                    return "ms-appx:///Assets/CategoryLogos/" + categoryKey + ".png";
+                default:
+                    return "ms-appx:///Assets/CategoryLogos/meme.png";
+            }
         }
 
     }

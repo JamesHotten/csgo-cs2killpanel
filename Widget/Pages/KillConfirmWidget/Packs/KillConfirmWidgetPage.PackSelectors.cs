@@ -345,9 +345,10 @@ namespace KillConfirmGameBar
             else _suppressIconPackEvents = true;
             try
             {
-                selector.SelectedItem = e.RemovedItems.OfType<ComboBoxItem>()
-                    .FirstOrDefault(item => !Equals(item.Tag, PackLibraryNavigation.AddMoreTag))
-                    ?? selector.Items.OfType<ComboBoxItem>().FirstOrDefault();
+                var restore = e.RemovedItems.OfType<ComboBoxItem>()
+                    .FirstOrDefault(item => selector.Items.Contains(item) && !Equals(item.Tag, PackLibraryNavigation.AddMoreTag))
+                    ?? selector.Items.OfType<ComboBoxItem>().FirstOrDefault(item => !Equals(item.Tag, PackLibraryNavigation.AddMoreTag));
+                if (restore != null) selector.SelectedItem = restore;
             }
             finally
             {
@@ -435,6 +436,9 @@ namespace KillConfirmGameBar
 
         private static string GetVoicePackIconUri(string key)
         {
+            var previewStyle = GameStyleService.GetStyleForPackKey(key);
+            if (GameStyleService.IsExtendedStyle(previewStyle))
+                return "ms-appx:///Assets/GameLogos/" + GameStyleService.ToStorageValue(previewStyle) + ".png";
             if (string.Equals(key, "custommodule", StringComparison.OrdinalIgnoreCase))
             {
                 return "ms-appx:///Assets/GameStyles/custommodule/iconpacks/custommodule/pack_head.webp";

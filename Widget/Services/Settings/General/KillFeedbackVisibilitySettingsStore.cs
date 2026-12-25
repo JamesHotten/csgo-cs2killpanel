@@ -38,7 +38,7 @@ namespace KillConfirmGameBar.Services
                     values[prefix + "CrosshairEnabled"],
                     DefaultCrosshairEnabled(style)),
                 LowerEnabled = ReadBool(values[prefix + "LowerEnabled"], true),
-                UpperEnabled = style != GameStyleMode.ModernWarfare2019
+                UpperEnabled = !KillFeedbackFrameDefinition.HasUpperLayer(style)
                     || ReadBool(values[prefix + "UpperEnabled"], true),
                 CrosshairBrightnessPercent = ReadPercent(values[prefix + "CrosshairBrightnessPercent"], 100, 50, 150),
                 CrosshairContrastPercent = ReadPercent(values[prefix + "CrosshairContrastPercent"], 100, 50, 150),
@@ -65,7 +65,7 @@ namespace KillConfirmGameBar.Services
             var values = ApplicationData.Current.LocalSettings.Values;
             values[prefix + "CrosshairEnabled"] = settings.CrosshairEnabled;
             values[prefix + "LowerEnabled"] = settings.LowerEnabled;
-            if (style == GameStyleMode.ModernWarfare2019)
+            if (KillFeedbackFrameDefinition.HasUpperLayer(style))
             {
                 values[prefix + "UpperEnabled"] = settings.UpperEnabled;
             }
@@ -128,6 +128,14 @@ namespace KillConfirmGameBar.Services
                     return "Battlefield5KillFeedback";
                 case GameStyleMode.Battlefield4:
                     return "Battlefield4KillFeedback";
+                case GameStyleMode.Battlefield6: return "Battlefield6KillFeedback";
+                case GameStyleMode.Calabiyau: return "CalabiyauKillFeedback";
+                case GameStyleMode.Sanguosha: return "SanguoshaKillFeedback";
+                case GameStyleMode.Titanfall2: return "Titanfall2KillFeedback";
+                case GameStyleMode.WarThunder: return "WarThunderKillFeedback";
+                case GameStyleMode.Rdr2: return "Rdr2KillFeedback";
+                case GameStyleMode.Cod2022: return "Cod2022KillFeedback";
+                case GameStyleMode.LeagueOfLegends: return "LeagueOfLegendsKillFeedback";
                 case GameStyleMode.Battlefield2042:
                     return "Battlefield2042KillFeedback";
                 case GameStyleMode.DeltaForce:

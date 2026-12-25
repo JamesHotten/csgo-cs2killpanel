@@ -50,11 +50,19 @@ namespace KillConfirmGameBar.Services
 
         public static async Task<bool> LaunchAsync(int port)
         {
+            int previous = PortSettingsStore.CurrentPort;
             await PortSettingsStore.SavePortAsync(port);
             string groupId = ResolveGroupId(port, DeveloperModeSettingsStore.IsEnabled);
             App.Log("Launching service on port " + port + " via group " + groupId);
             bool launched = await KillConfirmWidgetPage.TryLaunchFullTrustHelperAsync(groupId);
-            return launched && await RegisterCurrentProcessWithRetryAsync();
+            if (!launched || !await RegisterCurrentProcessWithRetryAsync())
+            {
+                await PortSettingsStore.SavePortAsync(previous);
+                return false;
+            }
+            if (previous != PortSettingsStore.CurrentPort)
+                await KillConfirmWidgetPage.SyncManagedPortsAsync(previous);
+            return true;
         }
 
         public static Task<bool> RegisterCurrentProcessAsync()
@@ -72,6 +80,8 @@ namespace KillConfirmGameBar.Services
             const int attempts = 24;
             for (int attempt = 0; attempt < attempts; attempt++)
             {
+                int effective = PortSettingsStore.ReadEffectivePort();
+                if (effective != PortSettingsStore.CurrentPort) PortSettingsStore.SavePort(effective);
                 if (await RegisterCurrentProcessAsync())
                 {
                     return true;

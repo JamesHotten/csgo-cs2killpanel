@@ -99,6 +99,12 @@ pub async fn install_counter_strike_cfg(
         )
     })?;
     let cfg_folder = counter_strike_cfg_folder(&root, version);
+    if let Some(previous) = query.previous_port {
+        let path = cfg_folder.join(GSI_CONFIG_FILE_NAME);
+        if !is_managed_config(&path, previous) {
+            return Err((StatusCode::CONFLICT, "Missing or customized CFG; left untouched".into()));
+        }
+    }
     fs::create_dir_all(&cfg_folder).map_err(|error| {
         (
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -156,6 +162,27 @@ fn counter_strike_cfg_status(
     } else {
         "outdated"
     }
+}
+
+#[test]
+fn automatic_port_sync_preserves_custom_and_missing_configs() {
+    let dir = std::env::temp_dir().join(format!("killconfirm-port-test-{}",std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let file = dir.join(GSI_CONFIG_FILE_NAME);
+    assert!(!is_managed_config(&file,10087));
+    let original = render_gsi_config_text(10087);
+    fs::write(&file,&original).unwrap();
+    assert!(is_managed_config(&file,10087));
+    assert!(!is_managed_config(&file,18087));
+    fs::write(&file,original + "// custom").unwrap();
+    assert!(!is_managed_config(&file,10087));
+    fs::remove_file(file).unwrap();
+    fs::remove_dir(dir).unwrap();
+}
+
+fn is_managed_config(path: &std::path::Path, port: u16) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| m.is_file() && m.len() < 4096)
+        && fs::read_to_string(path).is_ok_and(|text| text == render_gsi_config_text(port))
 }
 
 fn render_gsi_config_text(port: u16) -> String {

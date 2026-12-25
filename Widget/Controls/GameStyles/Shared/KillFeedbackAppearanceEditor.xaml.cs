@@ -57,7 +57,7 @@ namespace KillConfirmGameBar.Controls.GameStyles
                     settings.LowerOpacityPercent,
                     isChinese,
                     theme);
-                UpperRow.Visibility = style == GameStyleMode.ModernWarfare2019
+                UpperRow.Visibility = KillFeedbackFrameDefinition.HasUpperLayer(style)
                     ? Visibility.Visible
                     : Visibility.Collapsed;
                 UpperRow.Configure(
@@ -202,7 +202,7 @@ namespace KillConfirmGameBar.Controls.GameStyles
             {
                 return isChinese ? "中央命中与破盾提示" : "Center hit and shield feedback";
             }
-            if (style == GameStyleMode.ModernWarfare2019)
+            if (KillFeedbackFrameDefinition.HasUpperLayer(style))
             {
                 return isChinese ? "中央准心与金钱提示" : "Center marker and money";
             }

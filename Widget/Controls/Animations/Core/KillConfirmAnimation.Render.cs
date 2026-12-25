@@ -141,6 +141,14 @@ namespace KillConfirmGameBar.Controls
                 DrawBattlefield4HudFrame(drawingSession);
                 return;
             }
+            if (_isBattlefield6HudActive) { DrawBattlefield6HudFrame(drawingSession); return; }
+            if (_isCalabiyauActive) { DrawCalabiyauFrame(drawingSession); return; }
+            if (_isSanguoshaActive) { DrawSanguoshaFrame(drawingSession); return; }
+            if (_isTitanfall2HudActive) { DrawTitanfall2HudFrame(drawingSession); return; }
+            if (_isWarThunderHudActive) { DrawWarThunderHudFrame(drawingSession); return; }
+            if (_isRdr2HudActive) { DrawRdr2HudFrame(drawingSession); return; }
+            if (_isCod2022HudActive) { DrawCod2022HudFrame(drawingSession); return; }
+            if (_isLeagueOfLegendsHudActive) { DrawLeagueOfLegendsHudFrame(drawingSession); return; }
             if (_isBattlefield2042HudActive)
             {
                 DrawBattlefield2042HudFrame(drawingSession);
@@ -383,6 +391,14 @@ namespace KillConfirmGameBar.Controls
                 return;
             }
 
+            if (_isBattlefield6HudActive) { UpdateBattlefield6HudFrame(); return; }
+            if (_isCalabiyauActive) { UpdateCalabiyauFrame(); return; }
+            if (_isSanguoshaActive) { UpdateSanguoshaFrame(); return; }
+            if (_isTitanfall2HudActive) { UpdateTitanfall2HudFrame(); return; }
+            if (_isWarThunderHudActive) { UpdateWarThunderHudFrame(); return; }
+            if (_isRdr2HudActive) { UpdateRdr2HudFrame(); return; }
+            if (_isCod2022HudActive) { UpdateCod2022HudFrame(); return; }
+            if (_isLeagueOfLegendsHudActive) { UpdateLeagueOfLegendsHudFrame(); return; }
             if (_isBattlefield2042HudActive)
             {
                 UpdateBattlefield2042HudFrame();

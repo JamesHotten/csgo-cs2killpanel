@@ -18,6 +18,9 @@ namespace KillConfirmGameBar
 
         private static string GetIconPackIconUri(string key)
         {
+            var previewStyle = GameStyleService.GetStyleForPackKey(key);
+            if (GameStyleService.IsExtendedStyle(previewStyle))
+                return "ms-appx:///Assets/GameLogos/" + GameStyleService.ToStorageValue(previewStyle) + ".png";
             if (string.Equals(key, "custommodule", StringComparison.OrdinalIgnoreCase))
             {
                 return "ms-appx:///Assets/GameStyles/custommodule/iconpacks/custommodule/pack_head.webp";

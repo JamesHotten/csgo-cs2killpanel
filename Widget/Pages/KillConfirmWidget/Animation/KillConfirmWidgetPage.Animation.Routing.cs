@@ -39,7 +39,7 @@ namespace KillConfirmGameBar
                 return true;
             }
 
-            if (style == GameStyleMode.ModernWarfare2019)
+            if (KillFeedbackFrameDefinition.HasUpperLayer(style))
             {
                 string eventKind = killEvent.EventKind ?? killEvent.AnimationKey;
                 if (string.Equals(eventKind, "bomb_plant", StringComparison.OrdinalIgnoreCase)
@@ -481,7 +481,7 @@ namespace KillConfirmGameBar
         private void ApplyLegacyAuxiliaryTransform()
         {
             GameStyleMode style = GameStyleService.Current;
-            if (style != GameStyleMode.ModernWarfare2019 && !GameStyleService.IsAuxiliaryKillMarkStyle(style))
+            if (!KillFeedbackFrameDefinition.HasUpperLayer(style) && !GameStyleService.IsAuxiliaryKillMarkStyle(style))
             {
                 return;
             }

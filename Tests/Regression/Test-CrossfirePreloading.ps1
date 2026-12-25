@@ -81,6 +81,7 @@ public class PlaybackProbe {
  class Timer { public TimeSpan Interval; public void Start() {} public void Stop() {} }
  enum Visibility {Visible,Collapsed}
  Visibility VisibilityState;
+ bool _isCalabiyauActive;
  bool _customSequencePlaying=false,_contentSizedViewport=false,_isBattlefield1CompactLayoutActive=false;
  int _resourceGeneration=0,_playToken=0,_currentFrame=0,_mainAnimationStyle=2,_targetPlaybackFps=60;
  const int FrameSequenceFps=60;

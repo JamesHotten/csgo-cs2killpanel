@@ -41,6 +41,10 @@ namespace KillConfirmGameBar
 
         protected override void OnLaunched(LaunchActivatedEventArgs e)
         {
+#if RENDER_CHECKS
+            Controls.KillConfirmAnimation.CheckRenders();
+            return;
+#endif
             try
             {
                 Log("OnLaunched.");

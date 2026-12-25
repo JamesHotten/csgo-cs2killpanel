@@ -10,7 +10,7 @@ namespace KillConfirmGameBar.Controls.Settings
 {
     internal static class SharedStreakSettingsPanelSupport
     {
-        private static readonly Uri SettingsUri = LocalServiceEndpoints.Build("/streak/settings");
+        private static Uri SettingsUri => LocalServiceEndpoints.Build("/streak/settings");
 
         public static void Load(GameStyleMode style, ComboBox selector)
         {

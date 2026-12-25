@@ -47,6 +47,7 @@ namespace KillConfirmGameBar.Services
                 mustSave |= MergeMissingBuiltIns(_cache);
                 RefreshExternalValorantEntries(_cache);
                 CrossfireExternalAssetService.RefreshCatalog(_cache);
+                CalabiyauExternalAssetService.RefreshCatalog(_cache);
                 mustSave |= RefreshBuiltInMetadata(_cache);
                 mustSave |= RemoveRetiredBuiltIns(_cache);
                 mustSave |= ApplyBuiltInVisibilityDefaultsIfNeeded(_cache);
@@ -112,6 +113,13 @@ namespace KillConfirmGameBar.Services
             }
         }
 
+        private static async Task CopyAudioPackFolderAsync(StorageFolder source, StorageFolder target)
+        {
+            foreach (var file in await source.GetFilesAsync()) await file.CopyAsync(target);
+            foreach (var folder in await source.GetFoldersAsync())
+                await CopyAudioPackFolderAsync(folder, await target.CreateFolderAsync(folder.Name));
+        }
+
         private static PackCatalog CreateDefaultCatalog()
         {
             var catalog = new PackCatalog
@@ -124,6 +132,14 @@ namespace KillConfirmGameBar.Services
                     CreateBuiltInVoice("bf5", "Battlefield 5", true),
                     CreateBuiltInVoice("bf4", "Battlefield 4", true),
                     CreateBuiltInVoice("battlefield2042", "Battlefield 2042", true),
+                    CreateBuiltInVoice("battlefield6", "战地 6", true),
+                    CreateBuiltInVoice("calabiyau", "卡拉彼丘", true),
+                    CreateBuiltInVoice("sanguosha", "三国杀", true),
+                    CreateBuiltInVoice("titanfall2", "泰坦陨落 2", true),
+                    CreateBuiltInVoice("warthunder", "战争雷霆", true),
+                    CreateBuiltInVoice("rdr2", "荒野大镖客 2", true),
+                    CreateBuiltInVoice("cod2022", "使命召唤 2022", true),
+                    CreateBuiltInVoice("leagueoflegends", "英雄联盟", true),
                     CreateBuiltInVoice("pubg", "PUBG", true),
                     CreateBuiltInVoice("deltaforce", "Delta Force", true),
                     CreateBuiltInVoice("doubao", "豆包", true),
@@ -142,6 +158,14 @@ namespace KillConfirmGameBar.Services
                     CreateBuiltInIcon("bf5", "Battlefield 5", true),
                     CreateBuiltInIcon("bf4", "Battlefield 4", true),
                     CreateBuiltInIcon("battlefield2042", "Battlefield 2042", true),
+                    CreateBuiltInIcon("battlefield6", "战地 6", true),
+                    CreateBuiltInIcon("calabiyau", "卡拉彼丘", true),
+                    CreateBuiltInIcon("sanguosha", "三国杀", true),
+                    CreateBuiltInIcon("titanfall2", "泰坦陨落 2", true),
+                    CreateBuiltInIcon("warthunder", "战争雷霆", true),
+                    CreateBuiltInIcon("rdr2", "荒野大镖客 2", true),
+                    CreateBuiltInIcon("cod2022", "使命召唤 2022", true),
+                    CreateBuiltInIcon("leagueoflegends", "英雄联盟", true),
                     CreateBuiltInIcon("pubg", "PUBG", true),
                     CreateBuiltInIcon("deltaforce", "Delta Force", true),
                     CreateBuiltInIcon("doubao", "豆包", true),
@@ -294,6 +318,13 @@ namespace KillConfirmGameBar.Services
             PackCatalog catalog = await LoadAsync();
             RefreshExternalValorantEntries(catalog);
             CatalogChanged?.Invoke(null, EventArgs.Empty);
+        }
+
+        public static async Task RefreshCalabiyauExternalPacksAsync()
+        {
+            var catalog = await LoadAsync();
+            CalabiyauExternalAssetService.RefreshCatalog(catalog);
+            await SaveAsync(catalog);
         }
 
         public static async Task RefreshCrossfireExternalPacksAsync()

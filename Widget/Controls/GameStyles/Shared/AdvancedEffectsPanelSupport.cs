@@ -8,6 +8,18 @@ namespace KillConfirmGameBar.Controls.GameStyles
 {
     internal static class AdvancedEffectsPanelSupport
     {
+        internal static void TrackCombatHeader(UserControl panel, Image logo, TextBlock title)
+        {
+            panel.Loaded += (sender, args) => ApplyCombatHeader(logo, title,
+                LocalizationManager.Current == UiLanguage.SimplifiedChinese);
+        }
+
+        internal static void ApplyCombatHeader(Image logo, TextBlock title, bool chinese)
+        {
+            title.Text = GameStyleService.ToDisplayName(GameStyleService.Current)
+                + (chinese ? " 高级特效" : " Effects");
+            logo.Visibility = Visibility.Visible;
+        }
         public static void ApplyHeader(TextBlock title, TextBlock hint, GameThemePalette theme)
         {
             if (title != null)

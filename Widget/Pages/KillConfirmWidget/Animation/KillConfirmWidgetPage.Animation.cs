@@ -208,7 +208,12 @@ namespace KillConfirmGameBar
                 KillFeedbackVisibilitySettingsStore.Load(style);
             bool usesDedicatedLayerRouting = style == GameStyleMode.Overwatch
                 || style == GameStyleMode.ModernWarfare2019
-                || style == GameStyleMode.Apex;
+                || style == GameStyleMode.Apex
+                || style == GameStyleMode.Titanfall2
+                || style == GameStyleMode.WarThunder
+                || style == GameStyleMode.Rdr2
+                || style == GameStyleMode.Cod2022
+                || style == GameStyleMode.LeagueOfLegends;
             if (!usesDedicatedLayerRouting)
             {
                 ConfigureFeedbackAppearance(
@@ -342,6 +347,35 @@ namespace KillConfirmGameBar
                     return;
                 case GameStyleMode.Battlefield4:
                     PlayBattlefield4PrimaryAnimation(killEvent);
+                    return;
+                case GameStyleMode.Battlefield6:
+                    PlayBattlefield6PrimaryAnimation(killEvent);
+                    return;
+                case GameStyleMode.Calabiyau:
+                    if (GameStyleService.IsCalabiyauKillEvent(killEvent))
+                    {
+                        PlayAuxiliaryKillMarkIfEnabled(killEvent);
+                        LowerFeedbackAnimation.PlayCalabiyauKill(killEvent.KillCount, killEvent.IsHeadshot,
+                            killEvent.IsKnifeKill, killEvent.IsGrenadeKill, killEvent.PublishedUnixMs);
+                    }
+                    return;
+                case GameStyleMode.Sanguosha:
+                    PlaySanguoshaPrimaryAnimation(killEvent);
+                    return;
+                case GameStyleMode.Titanfall2:
+                    PlayTitanfall2PrimaryAnimation(killEvent, visibility);
+                    return;
+                case GameStyleMode.WarThunder:
+                    PlayWarThunderPrimaryAnimation(killEvent, visibility);
+                    return;
+                case GameStyleMode.Rdr2:
+                    PlayRdr2PrimaryAnimation(killEvent, visibility);
+                    return;
+                case GameStyleMode.Cod2022:
+                    PlayCod2022PrimaryAnimation(killEvent, visibility);
+                    return;
+                case GameStyleMode.LeagueOfLegends:
+                    PlayLeagueOfLegendsPrimaryAnimation(killEvent, visibility);
                     return;
                 case GameStyleMode.Battlefield2042:
                     PlayBattlefield2042PrimaryAnimation(killEvent);
@@ -517,6 +551,11 @@ namespace KillConfirmGameBar
                     CrosshairFeedbackAnimation,
                     visibility,
                     KillFeedbackLayer.Crosshair);
+                if (style == GameStyleMode.Calabiyau)
+                {
+                    CrosshairFeedbackAnimation.PlayCalabiyauCrosshairKill(killEvent.PublishedUnixMs);
+                    return;
+                }
                 CrosshairFeedbackAnimation.PlayModernWarfare2019KillMarkOnly(
                     killEvent.IsHeadshot);
             }
@@ -578,7 +617,8 @@ namespace KillConfirmGameBar
 
         private static bool IsEconomyPresentationStyle(GameStyleMode style)
         {
-            return style == GameStyleMode.Battlefield1
+            return (GameStyleService.IsExtendedStyle(style) && style != GameStyleMode.Calabiyau && style != GameStyleMode.Sanguosha)
+                || style == GameStyleMode.Battlefield1
                 || style == GameStyleMode.Battlefield5
                 || style == GameStyleMode.Battlefield4
                 || style == GameStyleMode.Battlefield2042

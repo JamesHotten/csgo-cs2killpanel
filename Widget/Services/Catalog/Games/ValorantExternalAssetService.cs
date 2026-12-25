@@ -35,6 +35,21 @@ namespace KillConfirmGameBar.Services
             return await TryGetFileUnderRootAsync(GetIconPacksRootPath(), candidate);
         }
 
+        internal static string GetResourceRevision(string packKey)
+        {
+            if (!IsSafePackKey(packKey)) return string.Empty;
+            ApplicationData.Current.LocalSettings.Values.TryGetValue(
+                "Valorant.ResourceRevision." + packKey.ToLowerInvariant(), out object value);
+            return value as string + ":" + ValorantPackEditing.Revision;
+        }
+
+        public static async Task<StorageFile> TryGetNativeAnimationAsync(string packKey)
+        {
+            if (!IsSafePackKey(packKey)) return null;
+            string root = GetIconPacksRootPath();
+            return await TryGetFileUnderRootAsync(root, Path.Combine(root, packKey, "native_animation.json"));
+        }
+
         public static IReadOnlyList<ValorantPackInfo> DiscoverExternalPacks()
         {
             var result = new List<ValorantPackInfo>();
@@ -178,6 +193,8 @@ namespace KillConfirmGameBar.Services
                 manifest.Id,
                 CreationCollisionOption.ReplaceExisting);
             await CopyFolderContentsAsync(packageFolder, target);
+            if (expectedKind == IconPackageKind)
+                ApplicationData.Current.LocalSettings.Values["Valorant.ResourceRevision." + manifest.Id.ToLowerInvariant()] = Guid.NewGuid().ToString("N");
             if (string.Equals(expectedKind, VoicePackageKind, StringComparison.Ordinal))
             {
                 RepairMissingVoiceSlots(target.Path);

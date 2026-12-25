@@ -37,6 +37,14 @@ namespace KillConfirmGameBar.Controls
             ClearBattlefieldIconCache();
             ClearBattlefield4IconCache();
             ClearBattlefield2042IconCache();
+            ClearBattlefield6IconCache();
+            ClearTitanfall2IconCache();
+            ClearWarThunderIconCache();
+            ClearRdr2IconCache();
+            ClearCod2022IconCache();
+            ClearLeagueOfLegendsIconCache();
+            ClearSanguoshaCache();
+            ClearCalabiyauCache();
             ClearPubgIconCache();
             ClearDeltaForceIconCache();
             ClearDoubaoIconCache();
@@ -71,6 +79,14 @@ namespace KillConfirmGameBar.Controls
                 && !GameStyleService.IsBattlefield5Key(normalized)
                 && !GameStyleService.IsBattlefield4Key(normalized)
                 && !GameStyleService.IsBattlefield2042Key(normalized)
+                && !GameStyleService.IsBattlefield6Key(normalized)
+                && !GameStyleService.IsCalabiyauKey(normalized)
+                && !GameStyleService.IsSanguoshaKey(normalized)
+                && !GameStyleService.IsTitanfall2Key(normalized)
+                && !GameStyleService.IsWarThunderKey(normalized)
+                && !GameStyleService.IsRdr2Key(normalized)
+                && !GameStyleService.IsCod2022Key(normalized)
+                && !GameStyleService.IsLeagueOfLegendsKey(normalized)
                 && !GameStyleService.IsPubgKey(normalized)
                 && !GameStyleService.IsDeltaForceKey(normalized)
                 && !GameStyleService.IsCustomModuleKey(normalized)
@@ -137,6 +153,14 @@ namespace KillConfirmGameBar.Controls
             ResetBattlefield5ScrollingState();
             ResetBattlefield4HudState();
             ResetBattlefield2042HudState();
+            _isCalabiyauActive = false;
+            ResetBattlefield6HudState();
+            ResetSanguoshaState();
+            ResetTitanfall2State();
+            ResetWarThunderState();
+            ResetRdr2State();
+            ResetCod2022State();
+            ResetLeagueOfLegendsState();
             ResetPubgHudState();
             ResetDeltaForceHudState();
             ResetDoubaoState();
@@ -198,6 +222,14 @@ namespace KillConfirmGameBar.Controls
             ClearBattlefieldIconCache();
             ClearBattlefield4IconCache();
             ClearBattlefield2042IconCache();
+            ClearBattlefield6IconCache();
+            ClearTitanfall2IconCache();
+            ClearWarThunderIconCache();
+            ClearRdr2IconCache();
+            ClearCod2022IconCache();
+            ClearLeagueOfLegendsIconCache();
+            ClearSanguoshaCache();
+            ClearCalabiyauCache();
             ClearPubgIconCache();
             ClearDeltaForceIconCache();
             ClearDoubaoIconCache();

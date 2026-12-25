@@ -25,6 +25,13 @@ if (-not $settingsModel -or -not $settingsStore) { throw 'CF settings model/stor
 $styleEnum = [regex]::Match($styleSource, '(?s)internal enum GameStyleMode\s*\{[^}]+\}').Value
 $eventModel = [regex]::Match($eventSource, '(?ms)^    public sealed class KillEvent\r?\n.*?^    \}').Value
 $eventChannels = [regex]::Match($eventSource, '(?ms)^    public static class KillEventChannels\r?\n.*?^    \}').Value
+$eventModel += ([regex]::Matches($eventSource, '(?ms)^    public (?:sealed|static) class (?:FeedbackIntentInfo|LolEventDetail|KillEventSources)\r?\n.*?^    \}') | ForEach-Object Value) -join "`n"
+$extended = [regex]::Match($styleSource, '(?s)internal static bool IsExtendedStyle\(.*?;').Value
+$eventModel += " internal static class GameStyleService { $extended }"
+$frames = Get-Content -Raw -LiteralPath (Join-Path $RepositoryRoot 'Widget/Services/Styling/KillFeedbackFrameDefinition.cs')
+$upper = [regex]::Match($frames, '(?ms)^        public static bool HasUpperLayer\(GameStyleMode style\).*?^        \}').Value
+if (-not $upper) { throw 'Upper layer routing not found.' }
+$eventModel += " internal static class KillFeedbackFrameDefinition { $upper }"
 if (-not $styleEnum -or -not $eventModel -or -not $eventChannels) { throw 'Event routing model not found.' }
 function Get-LoaderMethod([string]$Source, [string]$Name) {
     $method = [regex]::Match($Source, '(?ms)^        private [^\r\n]+\b' + $Name + '\([^)]*\).*?^        \}')

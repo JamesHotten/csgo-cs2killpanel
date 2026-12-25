@@ -111,6 +111,9 @@ namespace KillConfirmGameBar
 
         private static string GetVoicePackIconUri(VoicePackItem item)
         {
+            var previewStyle = GameStyleService.GetStyleForPackKey(item?.Key);
+            if (GameStyleService.IsExtendedStyle(previewStyle))
+                return "ms-appx:///Assets/GameLogos/" + GameStyleService.ToStorageValue(previewStyle) + ".png";
             if (ValorantPackService.IsValorantPackKey(item?.Key))
             {
                 return GetValorantVoicePackEmblemUri(item.Key);
@@ -214,6 +217,9 @@ namespace KillConfirmGameBar
 
         private static string GetIconPackIconUri(IconPackItem item)
         {
+            var previewStyle = GameStyleService.GetStyleForPackKey(item?.Key);
+            if (GameStyleService.IsExtendedStyle(previewStyle))
+                return "ms-appx:///Assets/GameLogos/" + GameStyleService.ToStorageValue(previewStyle) + ".png";
             if (ValorantPackService.IsValorantPackKey(item?.Key))
             {
                 return GetValorantVoicePackEmblemUri(item.Key);

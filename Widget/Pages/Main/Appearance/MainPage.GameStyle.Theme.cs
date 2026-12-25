@@ -71,7 +71,7 @@ namespace KillConfirmGameBar
             await TrySyncSharedStreakSettingsAsync(style, mode);
         }
 
-        private static async Task TrySyncSharedStreakSettingsAsync(GameStyleMode style, string mode)
+        internal static async Task TrySyncSharedStreakSettingsAsync(GameStyleMode style, string mode)
         {
             try
             {
@@ -83,6 +83,7 @@ namespace KillConfirmGameBar
                     ["assist_audio_enabled"] = JsonValue.CreateBooleanValue(
                         AssistAudioSettingsStore.IsSupported(style)
                         && AssistAudioSettingsStore.Load(style)),
+                    ["sanguosha_priorities"] = SanguoshaGameplaySettingsStore.AudioPriorities(),
                     ["assist_audio_setting_active"] = JsonValue.CreateBooleanValue(
                         AssistAudioSettingsStore.IsSupported(style))
                 };
