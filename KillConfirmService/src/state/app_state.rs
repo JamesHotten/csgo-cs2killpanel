@@ -89,6 +89,7 @@ pub struct AppState {
     pub legacy_bridge_events: AtomicU64,
     pub last_legacy_bridge_activity_unix_ms: AtomicU64,
     pub cs2_local_bridge_connected: AtomicBool,
+    pub cs2_local_kill_pending: AtomicBool,
     pub cs2_local_bridge_events: AtomicU64,
     pub last_cs2_local_bridge_activity_unix_ms: AtomicU64,
 }

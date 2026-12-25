@@ -25,6 +25,19 @@ namespace KillConfirmGameBar.Controls
                 Window.Current.Content = status;
                 Window.Current.Activate();
                 var control = new KillConfirmAnimation();
+                var slow = new TaskCompletionSource<CanvasBitmap>();
+                var oldTier = new ValorantNativeTier { Frame = "slow", Nodes = new ValorantNativeNode[0] };
+                var newTier = new ValorantNativeTier { Nodes = new ValorantNativeNode[0] };
+                var native = new ValorantNativeAnimation { Tiers = new[] { oldTier, newTier } };
+                var textures = new ValorantTextureSet { NativeAnimation = native };
+                var first = PrepareValorantNativeTierAsync(textures, 1, _ => slow.Task);
+                await PrepareValorantNativeTierAsync(textures, 2);
+                slow.SetException(new IOException("late tier failure"));
+                try { await first; throw new Exception("stale tier accepted"); }
+                catch (OperationCanceledException) { }
+                if (native.ActiveTier != newTier) throw new Exception("newer tier lost");
+                native.Dispose();
+                File.AppendAllText(path, "PASS stale tier cancellation\n");
                 var sha = HashAlgorithmProvider.OpenAlgorithm(HashAlgorithmNames.Sha256);
                 using (var target = new CanvasRenderTarget(CanvasDevice.GetSharedDevice(), 607, 436, 96))
                 foreach (var pack in ValorantPackService.All.Concat(ValorantPackService.All.Take(1)))

@@ -9,7 +9,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::time::sleep;
 
 use super::legacy_bridge::{
-    is_knife_classname, weapon_badge_key, weapon_display_name, weapon_money_reward_for,
+    is_damaging_grenade, is_knife_classname, weapon_badge_key, weapon_display_name,
+    weapon_money_reward_for,
 };
 use super::logging::service_log;
 use super::steam::detect_counter_strike_roots;
@@ -21,6 +22,18 @@ use crate::state::{AppState, CrossfireStreakMode, EventChannel, KillEvent, Pendi
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
 const DISCOVERY_INTERVAL: Duration = Duration::from_millis(500);
 const GSI_DEDUP_GRACE: Duration = Duration::from_millis(400);
+
+// Allow the log watcher to see the last line even if GSI arrived first.
+// Never hold the GSI request or wait indefinitely on a stalled audio device.
+pub(crate) async fn wait_for_local_kill(pending: &std::sync::atomic::AtomicBool) {
+    tokio::time::sleep(POLL_INTERVAL * 2).await;
+    let _ = tokio::time::timeout(GSI_DEDUP_GRACE + POLL_INTERVAL * 3, async {
+        while pending.load(Ordering::Acquire) {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await;
+}
 const STEAM64_INDIVIDUAL_BASE: u64 = 76_561_197_960_265_728;
 
 #[derive(Default)]
@@ -28,6 +41,25 @@ struct TailState {
     offset: u64,
     pending: String,
     dead_players: HashSet<String>,
+    last_candidate: Option<u64>,
+}
+
+impl TailState {
+    fn track_final_candidate(&mut self, line: &str, queue: &mut VecDeque<PendingServerKill>) {
+        // Any later kill (including a BOT attacker rejected by parse_server_kill)
+        // supersedes this file's candidate, never another server's queue entry.
+        if line.contains("] killed \"")
+            || is_round_start_line(line)
+            || line.ends_with("Log file closed")
+        {
+            self.last_candidate = None;
+        } else if is_round_end_line(line)
+            && let Some(id) = self.last_candidate.take()
+            && let Some(kill) = queue.iter_mut().rev().find(|p| p.id == id)
+        {
+            kill.is_last = true;
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -42,6 +74,7 @@ struct ServerKill {
 }
 
 struct PendingServerKill {
+    id: u64,
     kill: ServerKill,
     observed_at: Instant,
     is_last: bool,
@@ -74,6 +107,9 @@ pub async fn watch_cs2_local_server_logs(app_state: Arc<AppState>) {
                     .store(unix_time_ms(), Ordering::Relaxed);
             }
             for line in lines {
+                if let Some(tail) = tails.get_mut(&path) {
+                    tail.track_final_candidate(&line, &mut pending_kills);
+                }
                 let attacker_was_dead = tails
                     .get(&path)
                     .and_then(|tail| {
@@ -88,19 +124,23 @@ pub async fn watch_cs2_local_server_logs(app_state: Arc<AppState>) {
                     if kill.attacker_team != kill.victim_team
                         && is_missing_gsi_candidate(&app_state, &kill, attacker_was_dead).await
                     {
-                        pending_kills.push_back(PendingServerKill {
-                            kill,
-                            observed_at: Instant::now(),
-                            is_last: false,
-                        });
-                        app_state
+                        let observed_at = Instant::now();
+                        let id = app_state
                             .cs2_local_bridge_events
                             .fetch_add(1, Ordering::Relaxed);
+                        app_state
+                            .cs2_local_kill_pending
+                            .store(true, Ordering::Release);
+                        if let Some(tail) = tails.get_mut(&path) {
+                            tail.last_candidate = Some(id);
+                        }
+                        pending_kills.push_back(PendingServerKill {
+                            id,
+                            kill,
+                            observed_at,
+                            is_last: false,
+                        });
                     }
-                } else if is_round_end_line(&line)
-                    && let Some(pending) = pending_kills.back_mut()
-                {
-                    pending.is_last = true;
                 }
 
                 if let Some(tail) = tails.get_mut(&path) {
@@ -115,6 +155,11 @@ pub async fn watch_cs2_local_server_logs(app_state: Arc<AppState>) {
         {
             if let Some(pending) = pending_kills.pop_front() {
                 forward_missing_gsi_kill(app_state.clone(), pending).await;
+                if pending_kills.is_empty() {
+                    app_state
+                        .cs2_local_kill_pending
+                        .store(false, Ordering::Release);
+                }
             }
         }
 
@@ -175,6 +220,7 @@ fn discover_local_server_logs(
                     offset,
                     pending: String::new(),
                     dead_players,
+                    last_candidate: None,
                 },
             );
             service_log(&format!(
@@ -309,8 +355,16 @@ async fn is_missing_gsi_candidate(
 ) -> bool {
     let mutable = app_state.mutable.read().await;
     mutable.active_player.initialized
+        && matches!(
+            mutable.last_effective_gsi_game_version,
+            Some(crate::state::GsiGameVersion::Cs2)
+        )
         && mutable.active_observed_player_id.as_deref() == Some(kill.attacker_steamid.as_str())
         && attacker_was_dead
+}
+
+fn next_log_count(log_kills: u16, gsi_kills: u16) -> u16 {
+    log_kills.max(gsi_kills).saturating_add(1)
 }
 
 async fn forward_missing_gsi_kill(app_state: Arc<AppState>, pending: PendingServerKill) {
@@ -334,7 +388,10 @@ async fn forward_missing_gsi_kill(app_state: Arc<AppState>, pending: PendingServ
 
     let event = {
         let mut mutable = app_state.mutable.write().await;
-        if mutable.active_observed_player_id.as_deref()
+        if !matches!(
+            mutable.last_effective_gsi_game_version,
+            Some(crate::state::GsiGameVersion::Cs2)
+        ) || mutable.active_observed_player_id.as_deref()
             != Some(pending.kill.attacker_steamid.as_str())
             || mutable.last_cs2_gsi_kill_at.is_some_and(|gsi_at| {
                 gsi_at >= pending.observed_at
@@ -344,12 +401,17 @@ async fn forward_missing_gsi_kill(app_state: Arc<AppState>, pending: PendingServ
             return;
         }
 
-        if mutable.cs2_local_log_round != mutable.active_player.current_round {
+        if mutable.cs2_local_log_round != mutable.active_player.current_round
+            && mutable.active_player.last_round_phase != Some(crate::state::TrackedRoundPhase::Over)
+        {
             mutable.cs2_local_log_round = mutable.active_player.current_round;
             mutable.cs2_local_log_round_kills = mutable.active_player.ply_kills;
             mutable.cs2_local_log_unconfirmed_kills = 0;
         }
-        mutable.cs2_local_log_round_kills = mutable.cs2_local_log_round_kills.saturating_add(1);
+        mutable.cs2_local_log_round_kills = next_log_count(
+            mutable.cs2_local_log_round_kills,
+            mutable.active_player.ply_kills,
+        );
         mutable.cs2_local_log_unconfirmed_kills =
             mutable.cs2_local_log_unconfirmed_kills.saturating_add(1);
 
@@ -396,7 +458,7 @@ async fn forward_missing_gsi_kill(app_state: Arc<AppState>, pending: PendingServ
                 kill_count,
                 is_headshot: pending.kill.headshot,
                 is_knife_kill: is_knife,
-                is_grenade_kill: false,
+                is_grenade_kill: is_damaging_grenade(&pending.kill.weapon),
                 weapon_badge_key: weapon_badge_key(&pending.kill.weapon).map(str::to_string),
                 weapon_name: Some(weapon_display_name(&pending.kill.weapon)),
                 money_reward,
@@ -408,7 +470,7 @@ async fn forward_missing_gsi_kill(app_state: Arc<AppState>, pending: PendingServ
             kill_count,
             is_headshot: pending.kill.headshot,
             is_knife_kill: is_knife,
-            is_grenade_kill: false,
+            is_grenade_kill: is_damaging_grenade(&pending.kill.weapon),
             is_first_kill: is_first,
             is_last_kill: pending.is_last,
             is_assist: false,
@@ -460,6 +522,70 @@ mod tests {
         parse_server_kill, steam3_to_steam64, update_dead_players,
     };
     use std::collections::HashSet;
+
+    #[test]
+    fn first_round_with_four_existing_kills_retains_fifth_count() {
+        assert_eq!(super::next_log_count(0, 4), 5);
+        assert_eq!(super::next_log_count(4, 0), 5);
+        assert_eq!(super::next_log_count(0, 0), 1);
+    }
+
+    #[tokio::test]
+    async fn local_result_waits_for_pending_kill_but_has_a_deadline() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let pending = AtomicBool::new(true);
+        let publish = async {
+            tokio::time::sleep(super::GSI_DEDUP_GRACE).await;
+            pending.store(false, Ordering::Release);
+        };
+        let result = async {
+            super::wait_for_local_kill(&pending).await;
+            assert!(!pending.load(Ordering::Acquire));
+        };
+        tokio::join!(publish, result);
+        pending.store(true, Ordering::Release);
+        tokio::time::timeout(
+            super::Duration::from_secs(2),
+            super::wait_for_local_kill(&pending),
+        )
+        .await
+        .unwrap();
+    }
+
+    #[test]
+    fn round_end_only_marks_the_last_kill_from_the_same_log() {
+        let line = r#"L 08/11/2026 - 02:31:07: "Player<0><[U:1:123]><TERRORIST>" [0 0 0] killed "Enemy<1><BOT><CT>" [0 0 0] with "hegrenade""#;
+        let end = r#"World triggered "Round_End""#;
+        let mut tail = super::TailState::default();
+        let mut queue = super::VecDeque::new();
+        for index in 0..5 {
+            tail.track_final_candidate(line, &mut queue);
+            let at = super::Instant::now() + super::Duration::from_millis(index);
+            tail.last_candidate = Some(index);
+            let kill = parse_server_kill(line).unwrap();
+            assert!(super::is_damaging_grenade(&kill.weapon));
+            queue.push_back(super::PendingServerKill {
+                id: index,
+                kill,
+                observed_at: at,
+                is_last: false,
+            });
+        }
+        super::TailState::default().track_final_candidate(end, &mut queue);
+        assert!(queue.iter().all(|kill| !kill.is_last));
+        let mut teammate = super::TailState {
+            last_candidate: tail.last_candidate,
+            ..Default::default()
+        };
+        teammate.track_final_candidate(&line.replace("[U:1:123]", "BOT"), &mut queue);
+        teammate.track_final_candidate(end, &mut queue);
+        assert!(queue.iter().all(|kill| !kill.is_last));
+        tail.track_final_candidate(end, &mut queue);
+        assert_eq!(
+            queue.iter().map(|kill| kill.is_last).collect::<Vec<_>>(),
+            [false, false, false, false, true]
+        );
+    }
 
     #[test]
     fn parses_cs2_enemy_kill_with_weapon_and_headshot() {

@@ -303,7 +303,7 @@ async fn emit_controlled_death(app_state: Arc<AppState>, death: ControlledDeath)
         kill_count,
         is_headshot: death.headshot,
         is_knife_kill: is_knife,
-        is_grenade_kill: false,
+        is_grenade_kill: is_damaging_grenade(&death.weapon),
         is_first_kill: death.count == 1 && !is_last,
         is_last_kill: is_last,
         is_assist: false,
@@ -355,7 +355,17 @@ pub(crate) fn is_knife_classname(weapon: &str) -> bool {
     weapon.contains("knife") || weapon.contains("bayonet")
 }
 
+pub(crate) fn is_damaging_grenade(weapon: &str) -> bool {
+    matches!(
+        weapon.strip_prefix("weapon_").unwrap_or(weapon),
+        "hegrenade" | "frag_grenade" | "molotov" | "incgrenade" | "inferno" | "firebomb" | "fire_grenade"
+    )
+}
+
 pub(crate) fn weapon_badge_key(weapon: &str) -> Option<&'static str> {
+    if is_damaging_grenade(weapon) {
+        return Some("grenade");
+    }
     if is_knife_classname(weapon) {
         return Some("knife");
     }
@@ -462,6 +472,17 @@ mod tests {
             })
         );
         assert!(parse_controlled_death(&line.replace("controlled=1", "controlled=0")).is_none());
+    }
+
+    #[test]
+    fn controlled_grenade_kills_use_the_same_badge_as_gsi() {
+        for weapon in ["hegrenade", "weapon_hegrenade", "inferno", "molotov", "incgrenade"] {
+            assert!(super::is_damaging_grenade(weapon));
+            assert_eq!(weapon_badge_key(weapon), Some("grenade"));
+        }
+        for weapon in ["knife_t", "ak47", "flashbang", "smokegrenade", "planted_c4"] {
+            assert!(!super::is_damaging_grenade(weapon));
+        }
     }
 
     #[test]

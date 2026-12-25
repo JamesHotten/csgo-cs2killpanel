@@ -222,7 +222,13 @@ namespace KillConfirmGameBar.Controls
             }
             catch
             {
-                foreach (var bitmap in loaded.Values) bitmap.Dispose();
+                foreach (var bitmap in loaded.Values) bitmap?.Dispose();
+                // A stale tier's failed read must not trigger fallback on the newer tier.
+                lock (animation)
+                {
+                    if (animation.IsDisposed || generation != animation.Generation || !ReferenceEquals(textures.NativeAnimation, animation))
+                        throw new OperationCanceledException();
+                }
                 throw;
             }
         }

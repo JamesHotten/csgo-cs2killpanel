@@ -297,12 +297,16 @@ pub async fn update(
         replay_effects_enabled,
     );
     let observed_kill_delta = current_kills.saturating_sub(original_kills);
-    let cs2_local_log_confirmed_delta = if matches!(gsi_game_version, GsiGameVersion::CsgoLegacy) {
+    // The bridge counters belong to the previous POV, not to the whole server.
+    // An over frame may already carry the next map round number.
+    let reset_bridge = observed_player_changed || freeze_phase_started || round_started
+        || (round_changed && !phase_transition_to_over);
+    let cs2_local_log_confirmed_delta = if reset_bridge || matches!(gsi_game_version, GsiGameVersion::CsgoLegacy) {
         0
     } else {
         observed_kill_delta.min(cs2_local_log_unconfirmed_kills)
     };
-    let bridge_already_reported_legacy_kill = matches!(gsi_game_version, GsiGameVersion::CsgoLegacy)
+    let bridge_already_reported_legacy_kill = !reset_bridge && matches!(gsi_game_version, GsiGameVersion::CsgoLegacy)
         && last_legacy_bridge_kill_at.is_some_and(|at| {
             now.saturating_duration_since(at) <= Duration::from_millis(750)
         });
@@ -384,10 +388,19 @@ pub async fn update(
     binding.active_observed_player_id = Some(steamid.clone());
     binding.last_effective_gsi_game_version = Some(gsi_game_version);
     binding.last_game_mode = Some(current_mode.clone());
+    if reset_bridge {
+        binding.last_legacy_bridge_kill_at = None;
+        binding.last_cs2_gsi_kill_at = None;
+        binding.cs2_local_log_round = current_round;
+        binding.cs2_local_log_round_kills = current_kills;
+    } else if phase_transition_to_over && gsi_game_version == GsiGameVersion::Cs2 {
+        // GSI can reset round_kills before the delayed server-log fifth kill.
+        binding.cs2_local_log_round_kills = binding.cs2_local_log_round_kills.max(original_kills);
+    }
     binding.cs2_local_log_unconfirmed_kills = if matches!(
         gsi_game_version,
         GsiGameVersion::CsgoLegacy
-    ) || round_changed {
+    ) || reset_bridge {
         0
     } else {
         cs2_local_log_unconfirmed_kills.saturating_sub(cs2_local_log_confirmed_delta)
@@ -408,7 +421,15 @@ pub async fn update(
     tracked_player.last_round_phase = current_round_phase;
     tracked_player.last_player_money = Some(current_player_money);
     tracked_player.money_epoch = current_money_epoch;
-    if should_reset_stored_streak(round_reset, observed_player_changed, death_reset) {
+    let wait_for_log = phase_transition_to_over
+        && gsi_game_version == GsiGameVersion::Cs2
+        && !can_emit_kill
+        && app_state.controlled_bot_effects_enabled.load(Ordering::Relaxed)
+        && (app_state.cs2_local_kill_pending.load(Ordering::Acquire)
+            || unix_time_ms().saturating_sub(
+                app_state.last_cs2_local_bridge_activity_unix_ms.load(Ordering::Relaxed)
+            ) < 5_000);
+    if should_reset_stored_streak(round_reset && !wait_for_log, observed_player_changed, death_reset) {
         tracked_player.crossfire_streak_kills = 0;
         tracked_player.last_crossfire_kill_at = None;
     } else {
@@ -421,8 +442,9 @@ pub async fn update(
             previous_crossfire_kill_at
         };
     }
-    tracked_player.has_first_kill_in_round =
-        current_kills > 0 || (!round_reset && had_first_kill_in_round) || can_emit_kill;
+    tracked_player.has_first_kill_in_round = current_kills > 0
+        || (!round_reset && !observed_player_changed && had_first_kill_in_round)
+        || can_emit_kill;
     tracked_player.pending_last_kill = if observed_player_changed {
         None
     } else {
@@ -511,10 +533,28 @@ pub async fn update(
         });
     }
     if let Some(round_bonus_event) = round_bonus_event_to_send {
-        let audio_event = round_bonus_event.clone();
-        app_state.events.publish(round_bonus_event).await;
+        if !wait_for_log {
+            app_state.events.publish(round_bonus_event.clone()).await;
+        }
+        let audio_event = round_bonus_event;
         let app_state_clone = app_state.clone();
         tokio::spawn(async move {
+            if wait_for_log {
+                crate::infrastructure::cs2_local_bridge::wait_for_local_kill(
+                    &app_state_clone.cs2_local_kill_pending,
+                ).await;
+                {
+                    let state = app_state_clone.mutable.read().await;
+                    if state.last_effective_gsi_game_version != Some(gsi_game_version)
+                        || state.active_observed_player_id.as_deref() != Some(audio_event.steamid.as_str())
+                        || state.active_player.current_round != current_round
+                        || state.active_player.last_round_phase != Some(TrackedRoundPhase::Over)
+                    {
+                        return;
+                    }
+                }
+                app_state_clone.events.publish(audio_event.clone()).await;
+            }
             let result = play_audio(
                 app_state_clone,
                 audio_event.kill_count,

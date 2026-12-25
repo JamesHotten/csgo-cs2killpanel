@@ -250,6 +250,7 @@ pub(crate) async fn run(mut args: Args) -> Result<()> {
         legacy_bridge_events: AtomicU64::new(0),
         last_legacy_bridge_activity_unix_ms: AtomicU64::new(0),
         cs2_local_bridge_connected: AtomicBool::new(false),
+        cs2_local_kill_pending: AtomicBool::new(false),
         cs2_local_bridge_events: AtomicU64::new(0),
         last_cs2_local_bridge_activity_unix_ms: AtomicU64::new(0),
     });
