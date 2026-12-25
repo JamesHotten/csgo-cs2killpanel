@@ -18,6 +18,11 @@
         x:Name="StatusDetailRow" x:FieldModifier="public"
         Grid.Row="1"
         Spacing="4">
+        <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
+            <TextBlock x:Name="BotHealth" x:FieldModifier="public" FontSize="11" FontWeight="SemiBold" />
+            <TextBlock x:Name="LegacyHealth" x:FieldModifier="public" FontSize="11" FontWeight="SemiBold" />
+            <TextBlock x:Name="AudioHealth" x:FieldModifier="public" FontSize="11" FontWeight="SemiBold" />
+        </StackPanel>
         <Grid
             x:Name="ServiceDiagnosticRow" x:FieldModifier="public"
             ColumnSpacing="6"

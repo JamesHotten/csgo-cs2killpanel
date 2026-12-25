@@ -344,7 +344,11 @@ pub async fn play_audio(
     });
 
     if let Some(error) = first_error {
+        app_state_clone.last_audio_mix.store(2, Ordering::Relaxed);
         anyhow::bail!(error);
+    }
+    if !results.is_empty() {
+        app_state_clone.last_audio_mix.store(1, Ordering::Relaxed);
     }
 
     Ok(())

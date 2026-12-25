@@ -2,7 +2,7 @@
 #define MyAppExeName "Install-KillConfirm.ps1"
 
 #ifndef MyAppVersion
-  #define MyAppVersion "5.2.0.0"
+  #define MyAppVersion "5.2.0.1"
 #endif
 
 #ifndef TransferRoot
@@ -43,6 +43,8 @@ OutputDir=..\Output
 OutputBaseFilename=KillConfirmGameBar_Setup_{#MyAppVersion}{#InstallerOutputSuffix}
 SetupIconFile=Assets\KillConfirmOverlay.ico
 Compression=lzma2
+; Reuse identical compressed asset blocks across distant pack folders.
+LZMADictionarySize=65536
 SolidCompression=yes
 WizardStyle=modern
 PrivilegesRequired=admin

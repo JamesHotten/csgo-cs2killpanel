@@ -216,7 +216,7 @@ pub async fn update(
     let previous_round_bomb_state = binding.last_round_bomb_state.clone();
     let previous_crossfire_streak_kills = tracked_player.crossfire_streak_kills;
     let previous_crossfire_kill_at = tracked_player.last_crossfire_kill_at;
-    let last_legacy_bridge_kill_at = binding.last_legacy_bridge_kill_at;
+    let legacy_pending = crate::infrastructure::legacy_bridge::pending_count(&binding.legacy_pending_kills, now);
     let cs2_local_log_unconfirmed_kills = binding.cs2_local_log_unconfirmed_kills;
     drop(binding);
 
@@ -306,13 +306,13 @@ pub async fn update(
     } else {
         observed_kill_delta.min(cs2_local_log_unconfirmed_kills)
     };
-    let bridge_already_reported_legacy_kill = !reset_bridge && matches!(gsi_game_version, GsiGameVersion::CsgoLegacy)
-        && last_legacy_bridge_kill_at.is_some_and(|at| {
-            now.saturating_duration_since(at) <= Duration::from_millis(750)
-        });
+    // Each bridge event can account for one GSI increment, never all kills in the window.
+    let legacy_confirmed = if !reset_bridge && gsi_game_version == GsiGameVersion::CsgoLegacy {
+        observed_kill_delta.min(legacy_pending)
+    } else { 0 };
+    let confirmed = cs2_local_log_confirmed_delta + legacy_confirmed;
     let can_emit_kill = can_emit_observed_combat_events
-        && observed_kill_delta > cs2_local_log_confirmed_delta
-        && !bridge_already_reported_legacy_kill
+        && observed_kill_delta > confirmed
         && should_emit_player_kill(is_initialized, current_kills, original_kills, bomb_exploded);
     // Spectator mode follows the observed player's complete normal combat feed,
     // including assists. Kill modifiers are emitted with the kill event below.
@@ -322,7 +322,7 @@ pub async fn update(
         was_initialized,
         can_emit_kill,
         current_kills,
-        original_kills,
+        original_kills.saturating_add(confirmed),
     );
     let crossfire_elapsed =
         previous_crossfire_kill_at.map(|last_kill_at| now.saturating_duration_since(last_kill_at));
@@ -389,13 +389,16 @@ pub async fn update(
     binding.last_effective_gsi_game_version = Some(gsi_game_version);
     binding.last_game_mode = Some(current_mode.clone());
     if reset_bridge {
-        binding.last_legacy_bridge_kill_at = None;
+        binding.legacy_pending_kills.clear();
         binding.last_cs2_gsi_kill_at = None;
         binding.cs2_local_log_round = current_round;
         binding.cs2_local_log_round_kills = current_kills;
     } else if phase_transition_to_over && gsi_game_version == GsiGameVersion::Cs2 {
         // GSI can reset round_kills before the delayed server-log fifth kill.
         binding.cs2_local_log_round_kills = binding.cs2_local_log_round_kills.max(original_kills);
+    }
+    if legacy_confirmed > 0 {
+        crate::infrastructure::legacy_bridge::confirm_kills(&mut binding.legacy_pending_kills, now, legacy_confirmed);
     }
     binding.cs2_local_log_unconfirmed_kills = if matches!(
         gsi_game_version,

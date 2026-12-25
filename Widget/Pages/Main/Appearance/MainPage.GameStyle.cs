@@ -56,8 +56,16 @@ namespace KillConfirmGameBar
             bool apex = mode == GameStyleMode.Apex;
             GameThemePalette theme = _isHomePageSelected ? GameThemePalette.Home : GameThemePalette.ForMode(mode);
 
-            Visibility iconCreationVisibility = overwatch || modernWarfare2019 || apex || GameStyleService.IsExtendedStyle(mode)
-                ? Visibility.Collapsed : Visibility.Visible;
+            Visibility iconCreationVisibility = !overwatch && !modernWarfare2019 && !apex && GameStyleService.SupportsPackEditor(mode, false)
+                ? Visibility.Visible : Visibility.Collapsed;
+            Visibility voiceCreationVisibility = GameStyleService.SupportsPackEditor(mode, true)
+                ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var button in new[] { CreateVoicePackButton, ImportVoiceMaterialButton, ImportVoicePackButton,
+                ImportVoiceZipButton, BatchImportVoiceZipButton })
+                if (button != null) button.Visibility = voiceCreationVisibility;
+            var folderVisibility = valorant ? Visibility.Collapsed : iconCreationVisibility;
+            if (ImportIconMaterialButton != null) ImportIconMaterialButton.Visibility = folderVisibility;
+            if (ImportIconPackButton != null) ImportIconPackButton.Visibility = folderVisibility;
             if (ImportIconZipButton != null) ImportIconZipButton.Visibility = iconCreationVisibility;
             if (BatchImportIconZipButton != null) BatchImportIconZipButton.Visibility = iconCreationVisibility;
             if (CreateIconPackButton != null) CreateIconPackButton.Visibility = iconCreationVisibility;

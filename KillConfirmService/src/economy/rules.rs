@@ -19,8 +19,7 @@ pub fn uses_standard_cash_economy(mode: &Mode) -> bool {
     matches!(mode, Mode::Casual | Mode::Competitive | Mode::Wingman)
 }
 
-pub fn assist_reward_for(_economy: EconomyVersion) -> u16 { 0 }
-
+#[cfg(test)]
 pub fn weapon_kill_reward(weapon_name: &WeaponName, mode: &Mode) -> u16 {
     weapon_kill_reward_for(weapon_name, mode, EconomyVersion::Cs2)
 }
@@ -82,10 +81,6 @@ pub fn default_kill_reward_for(mode: &Mode, _economy: EconomyVersion) -> u16 {
     }
 }
 
-pub fn bomb_objective_reward(mode: &Mode) -> u16 {
-    bomb_objective_reward_for(mode, EconomyVersion::Cs2)
-}
-
 pub fn bomb_objective_reward_for(mode: &Mode, _economy: EconomyVersion) -> u16 {
     match mode {
         Mode::Casual => 200,
@@ -111,6 +106,7 @@ pub fn ct_elimination_team_reward_for(
     eliminated_terrorists.min(maximum) * 50
 }
 
+#[cfg(test)]
 pub fn loss_bonus(
     consecutive_round_losses: u8,
     mode: &Mode,
@@ -175,6 +171,7 @@ pub fn loss_bonus_for(
     base_reward + planted_bomb_reward
 }
 
+#[cfg(test)]
 pub fn hostage_objective_kind(
     reward: u16,
     mode: &Mode,
@@ -209,6 +206,7 @@ pub fn hostage_objective_kind_for(
     })
 }
 
+#[cfg(test)]
 pub fn round_win_bonus(
     win_team: &TeamClass,
     bomb: Option<&BombState>,

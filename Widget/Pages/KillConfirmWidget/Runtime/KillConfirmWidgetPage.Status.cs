@@ -198,6 +198,7 @@ namespace KillConfirmGameBar
             }
 
             bool hasVisibleContent =
+                !string.IsNullOrEmpty(StatusDetailsSection.BotHealth?.Text) ||
                 StatusDetailsSection.ServiceDiagnosticRow?.Visibility == Visibility.Visible ||
                 StatusDetailsSection.CfgActionRow?.Visibility == Visibility.Visible;
 
@@ -206,11 +207,34 @@ namespace KillConfirmGameBar
                 : Visibility.Collapsed;
         }
 
+        private static void DisplayHealth(Windows.UI.Xaml.Controls.TextBlock label, string name, int state, bool audio)
+        {
+            bool zh = LocalizationManager.Current == UiLanguage.SimplifiedChinese;
+            string status = state == 3 ? (zh ? "异常" : "Error")
+                : state == 2 ? (zh ? (audio ? "已混音" : "活跃") : (audio ? "Mixed" : "Active"))
+                : state == 1 ? (zh ? "等待" : "Idle") : (zh ? "未检测" : "N/A");
+            label.Text = name + " " + status;
+            label.Foreground = new SolidColorBrush(state == 3 ? Color.FromArgb(255, 214, 56, 56)
+                : state == 2 ? Color.FromArgb(255, 20, 160, 105)
+                : state == 1 ? Color.FromArgb(255, 197, 133, 15) : Color.FromArgb(255, 128, 132, 144));
+        }
+
         private void UpdateGsiStatus(bool serviceReachable, bool recentlySeen, double posts, double? ageMs, double parseErrors)
         {
             _gsiRecentlySeen = recentlySeen;
+            var snapshot = serviceReachable ? GsiStatusMonitor.Instance.CurrentSnapshot : GsiStatusSnapshot.Offline;
+            DisplayHealth(StatusDetailsSection.BotHealth, "CS2 BOT", snapshot.BotStatus, false);
+            DisplayHealth(StatusDetailsSection.LegacyHealth, "Legacy", snapshot.LegacyStatus, false);
+            DisplayHealth(StatusDetailsSection.AudioHealth, "AUDIO", !serviceReachable ? 0
+                : snapshot.AudioStatus == 2 ? 3 : snapshot.AudioStatus == 1 ? 2 : 1, true);
 
-            if (recentlySeen)
+            if (snapshot.ParseFailed)
+            {
+                HeaderStatusSection.GsiDot.Background = new SolidColorBrush(Color.FromArgb(255, 185, 28, 28));
+                SetNamedToolTip(HeaderStatusSection.GsiStatusBadge, "GSI", LocalizationManager.Current == UiLanguage.SimplifiedChinese
+                    ? "最近的数据认证或解析失败，请检查 CFG。" : "Latest GSI authentication or parsing failed. Check CFG.");
+            }
+            else if (recentlySeen)
             {
                 HeaderStatusSection.GsiDot.Background = new SolidColorBrush(Color.FromArgb(255, 52, 211, 153));
                 SetNamedToolTip(HeaderStatusSection.GsiStatusBadge, LocalizationManager.Text("GsiStatusTitle"), LocalizationManager.Text("GsiReceivingTooltip"));

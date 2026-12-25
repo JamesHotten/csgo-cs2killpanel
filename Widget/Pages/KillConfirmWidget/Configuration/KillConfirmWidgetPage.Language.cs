@@ -203,7 +203,8 @@ namespace KillConfirmGameBar
             }
             UpdateConnectionState(_serviceConnectionState);
             UpdateCfgStatus(_cfgDetectionState, null, _cfgStatusDetail);
-            UpdateGsiStatus(true, _gsiRecentlySeen, _lastGsiPosts, null, _lastGsiParseErrors);
+            var snapshot = GsiStatusMonitor.Instance.CurrentSnapshot;
+            UpdateGsiStatus(snapshot.ServiceReachable, snapshot.GsiActive, snapshot.Posts, snapshot.LastPostAgeMs, snapshot.ParseErrors);
             ApplyGameStyleUi();
         }
 

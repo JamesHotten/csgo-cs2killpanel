@@ -317,7 +317,7 @@ namespace KillConfirmGameBar
 
         private static bool IsIconPackCreationUnavailable(GameStyleMode style)
         {
-            return IsIconlessGame(style)
+            return !GameStyleService.SupportsPackEditor(style, false)
                 || style == GameStyleMode.Valorant;
         }
 
@@ -325,6 +325,12 @@ namespace KillConfirmGameBar
         {
             GameStyleMode style = GameStyleService.Current;
             bool isChinese = LocalizationManager.Current == UiLanguage.SimplifiedChinese;
+            if (!GameStyleService.SupportsPackEditor(style, false) && !IsIconlessGame(style))
+            {
+                await ShowMessageAsync(isChinese ? "内置图标" : "Built-in icons",
+                    isChinese ? "当前风格不支持自定义图标包。" : "This style does not support custom icons.");
+                return true;
+            }
             if (IsIconlessGame(style))
             {
                 await ShowMessageAsync(

@@ -69,6 +69,14 @@ namespace KillConfirmGameBar.Controls
                     foreach (CanvasBitmap bitmap in owned) bitmap?.Dispose();
                     throw new OperationCanceledException("CF preload settings changed.");
                 }
+                // Two complete Style 2 request sets. Drop references, not shared
+                // GPU surfaces that a playing card or badge may still own.
+                if (CodeKillCache.Count >= 300)
+                {
+                    string prefix = GetCodeKillCacheKey("", "");
+                    foreach (string key in new List<string>(CodeKillCache.Keys))
+                        if (!key.StartsWith(prefix, StringComparison.Ordinal)) CodeKillCache.Remove(key);
+                }
                 CodeKillCache[cacheKey] = asset;
             }
 
@@ -78,10 +86,11 @@ namespace KillConfirmGameBar.Controls
 
         private static string GetCodeKillCacheKey(string action, string badge)
         {
-            return _iconPack + ":" + action + ":" + badge + ":" + _killFxMode
+            return _iconPack + ":" + _killFxMode
                 + ":elite" + _eliteEffectLevel + ":weapon" + _weaponBadgeMode + ":style" + _mainAnimationStyle
                 + ":brightness" + _brightnessBoost + ":contrast" + _contrastBoost
-                + ":capabilities" + _customPackHasKillFx + _customPackHasEliteOverlay + _customPackHasWeaponBadgeOverlay;
+                + ":capabilities" + _customPackHasKillFx + _customPackHasEliteOverlay + _customPackHasWeaponBadgeOverlay
+                + "::" + (string.IsNullOrEmpty(action) ? "" : action + ":" + badge);
         }
 
         private static AnimationAsset CreateCodeKillAnimationAsset(Code2KillAsset asset)

@@ -269,7 +269,7 @@ namespace KillConfirmGameBar
                 _lastGsiParseErrors = snapshot.ParseErrors;
                 UpdateGsiStatus(
                     snapshot.ServiceReachable,
-                    snapshot.IsGreen,
+                    snapshot.GsiActive,
                     snapshot.Posts,
                     snapshot.LastPostAgeMs,
                     snapshot.ParseErrors);

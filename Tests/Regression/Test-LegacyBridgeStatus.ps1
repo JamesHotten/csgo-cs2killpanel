@@ -23,8 +23,12 @@ foreach ($token in @('cs2_local_bridge_connected', 'cs2_local_bridge_events', 'l
         throw "CS2 controlled-bot bridge telemetry is missing: $token"
     }
 }
-if ($monitor -notmatch '!legacySelected\s*&&\s*cs2LocalBridgeConnected') {
-    throw 'The CS2 status light does not accept the original controlled-bot local log bridge.'
+$logic = [regex]::Match($monitor, '(?ms)^        internal static int BridgeStatus\(.*?^        \}').Value
+Add-Type "public static class BridgeProbe { const double RecentGsiAgeMs = 120000; $logic public static int Check(bool found, double? age) => BridgeStatus(found, age, 200000); }"
+if ([BridgeProbe]::Check($true, $null) -ne 1 -or [BridgeProbe]::Check($false, 199999) -ne 0 -or
+    [BridgeProbe]::Check($true, 199999) -ne 2 -or [BridgeProbe]::Check($true, 1) -ne 1 -or
+    [BridgeProbe]::Check($true, 210000) -ne 1 -or $monitor -match 'recentlySeen\s*=\s*true;') {
+    throw 'Missing, stale or future logs must not activate GSI or bridge feedback.'
 }
 
 'PASS: CS2 controlled-bot and Legacy SourceMod bridges are represented independently from normal GSI.'

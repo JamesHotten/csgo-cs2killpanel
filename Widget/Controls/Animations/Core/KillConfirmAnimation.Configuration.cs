@@ -34,6 +34,9 @@ namespace KillConfirmGameBar.Controls
             _brightnessBoost = normalizedBrightness;
             _contrastBoost = normalizedContrast;
             CodeKillCache.Clear();
+            _cfPreloadTask = null;
+            _cfPreloadSignature = null;
+            _startupPreloadTask = null;
             ClearBattlefieldIconCache();
             ClearBattlefield4IconCache();
             ClearBattlefield2042IconCache();

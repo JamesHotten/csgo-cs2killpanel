@@ -24,6 +24,17 @@ namespace KillConfirmGameBar.Controls
                 var status = new TextBlock { Text = "KillConfirm · Win2D rendering checks" };
                 Window.Current.Content = status;
                 Window.Current.Activate();
+                var diagnostics = new StatusDetailsView();
+                if (diagnostics.BotHealth == null || diagnostics.LegacyHealth == null || diagnostics.AudioHealth == null)
+                    throw new Exception("Missing status fields");
+                foreach (GameStyleMode style in Enum.GetValues(typeof(GameStyleMode)))
+                {
+                    bool extended = GameStyleService.IsExtendedStyle(style);
+                    if (GameStyleService.SupportsPackEditor(style, true) == extended ||
+                        GameStyleService.SupportsPackEditor(style, false) != (!extended && style != GameStyleMode.Pubg && style != GameStyleMode.Battlefield4))
+                        throw new Exception("Incorrect pack capability: " + style);
+                }
+                File.AppendAllText(path, "PASS status and pack capabilities\n");
                 var control = new KillConfirmAnimation();
                 var slow = new TaskCompletionSource<CanvasBitmap>();
                 var oldTier = new ValorantNativeTier { Frame = "slow", Nodes = new ValorantNativeNode[0] };

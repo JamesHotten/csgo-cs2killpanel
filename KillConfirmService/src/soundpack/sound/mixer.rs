@@ -4,9 +4,7 @@ async fn add_file_to_mixer(
     final_gain: f32,
     playback_speed: f32,
 ) -> Result<()> {
-    let bytes = read_audio_bytes(file_name).await?;
-    let source = rodio::Decoder::new(BufReader::new(Cursor::new(bytes)))
-        .with_context(|| format!("failed to decode file: {file_name:?}"))?;
+    let source = playback_source(file_name).await?;
     mixer.add(
         source
             .speed(playback_speed.clamp(0.25, 4.0))
@@ -21,9 +19,7 @@ async fn add_file_to_sink(
     final_gain: f32,
     playback_speed: f32,
 ) -> Result<()> {
-    let bytes = read_audio_bytes(file_name).await?;
-    let source = rodio::Decoder::new(BufReader::new(Cursor::new(bytes)))
-        .with_context(|| format!("failed to decode file: {file_name:?}"))?;
+    let source = playback_source(file_name).await?;
     sink.append(
         source
             .speed(playback_speed.clamp(0.25, 4.0))

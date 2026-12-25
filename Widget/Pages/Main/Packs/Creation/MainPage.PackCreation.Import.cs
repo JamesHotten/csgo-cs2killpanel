@@ -78,6 +78,12 @@ namespace KillConfirmGameBar
         {
             if (files.Count == 0) return;
             bool chinese = LocalizationManager.Current == UiLanguage.SimplifiedChinese;
+            if (!GameStyleService.SupportsPackEditor(GameStyleService.Current, isVoice))
+            {
+                await ShowMessageAsync(chinese ? "无法导入" : "Import unavailable",
+                    chinese ? "当前风格不支持该类型的自定义包。" : "This style does not support this custom pack type.");
+                return;
+            }
             if (!isVoice && GameStyleService.Current != GameStyleMode.CustomModule
                 && GameStyleService.Current != GameStyleMode.Valorant
                 && await GuardIconPackCreationAsync()) return;

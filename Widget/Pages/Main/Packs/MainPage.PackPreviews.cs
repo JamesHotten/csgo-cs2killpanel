@@ -26,9 +26,27 @@ namespace KillConfirmGameBar
 
             if (!string.IsNullOrWhiteSpace(uri))
             {
-                image.Source = new BitmapImage(new Uri(uri));
+                image.Source = new BitmapImage { DecodePixelWidth = 128, UriSource = new Uri(uri) };
             }
 
+            return image;
+        }
+
+        private static Image CreateDeferredPreview(string fallback, string folderPath, IReadOnlyList<string> names)
+        {
+            var image = CreatePackPreviewImage(null);
+            RoutedEventHandler load = null;
+            load = async (sender, args) =>
+            {
+                image.Loaded -= load;
+                await TryApplyCustomPackPreviewAsync(image, folderPath, names);
+                if (image.Source == null && Uri.TryCreate(fallback, UriKind.Absolute, out Uri uri))
+                {
+                    image.Source = new BitmapImage { DecodePixelWidth = 128, UriSource = uri };
+                    image.Visibility = Visibility.Visible;
+                }
+            };
+            image.Loaded += load;
             return image;
         }
 

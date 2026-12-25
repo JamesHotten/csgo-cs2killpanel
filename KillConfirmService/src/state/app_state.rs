@@ -31,6 +31,7 @@ pub struct AppState {
     pub mutable: RwLock<Mutable>,
     pub control_token: String,
     pub stream_handle: RwLock<OutputStream>,
+    pub last_audio_mix: AtomicU8,
     pub current_output_device_name: RwLock<String>,
     pub selected_output_device_name: RwLock<String>,
     pub args: Args,

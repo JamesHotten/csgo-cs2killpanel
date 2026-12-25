@@ -42,6 +42,8 @@ struct TailState {
     pending: String,
     dead_players: HashSet<String>,
     last_candidate: Option<u64>,
+    hot: Option<Instant>,
+    bootstrap: bool,
 }
 
 impl TailState {
@@ -87,40 +89,34 @@ pub async fn watch_cs2_local_server_logs(app_state: Arc<AppState>) {
     let mut last_discovery = Instant::now() - DISCOVERY_INTERVAL;
 
     loop {
-        if last_discovery.elapsed() >= DISCOVERY_INTERVAL {
+        let discover = last_discovery.elapsed() >= DISCOVERY_INTERVAL;
+        if discover {
+            tails.retain(|path, _| path.is_file());
             discover_local_server_logs(&mut tails, watcher_started);
+            app_state
+                .cs2_local_bridge_connected
+                .store(!tails.is_empty(), Ordering::Relaxed);
             last_discovery = Instant::now();
         }
 
-        let paths = tails.keys().cloned().collect::<Vec<_>>();
-        app_state
-            .cs2_local_bridge_connected
-            .store(paths.iter().any(|path| path.is_file()), Ordering::Relaxed);
-        for path in paths {
-            let lines = tails
-                .get_mut(&path)
-                .map(|tail| read_appended_lines(&path, tail))
-                .unwrap_or_default();
+        for (path, tail) in &mut tails {
+            if !discover
+                && !tail
+                    .hot
+                    .is_some_and(|at| at.elapsed() < Duration::from_secs(300))
+            {
+                continue;
+            }
+            let lines = read_appended_lines(path, tail);
             if !lines.is_empty() {
                 app_state
                     .last_cs2_local_bridge_activity_unix_ms
                     .store(unix_time_ms(), Ordering::Relaxed);
             }
             for line in lines {
-                if let Some(tail) = tails.get_mut(&path) {
-                    tail.track_final_candidate(&line, &mut pending_kills);
-                }
-                let attacker_was_dead = tails
-                    .get(&path)
-                    .and_then(|tail| {
-                        parse_server_kill(&line).and_then(|kill| {
-                            tail.dead_players
-                                .contains(&kill.attacker_steamid)
-                                .then_some(kill.attacker_steamid)
-                        })
-                    })
-                    .is_some();
+                tail.track_final_candidate(&line, &mut pending_kills);
                 if let Some(kill) = parse_server_kill(&line) {
+                    let attacker_was_dead = tail.dead_players.contains(&kill.attacker_steamid);
                     if kill.attacker_team != kill.victim_team
                         && is_missing_gsi_candidate(&app_state, &kill, attacker_was_dead).await
                     {
@@ -131,9 +127,7 @@ pub async fn watch_cs2_local_server_logs(app_state: Arc<AppState>) {
                         app_state
                             .cs2_local_kill_pending
                             .store(true, Ordering::Release);
-                        if let Some(tail) = tails.get_mut(&path) {
-                            tail.last_candidate = Some(id);
-                        }
+                        tail.last_candidate = Some(id);
                         pending_kills.push_back(PendingServerKill {
                             id,
                             kill,
@@ -143,9 +137,7 @@ pub async fn watch_cs2_local_server_logs(app_state: Arc<AppState>) {
                     }
                 }
 
-                if let Some(tail) = tails.get_mut(&path) {
-                    update_dead_players(&line, &mut tail.dead_players);
-                }
+                update_dead_players(&line, &mut tail.dead_players);
             }
         }
 
@@ -209,40 +201,50 @@ fn discover_local_server_logs(
             } else {
                 metadata.len()
             };
-            let dead_players = if created_after_start {
-                HashSet::new()
-            } else {
-                bootstrap_dead_players(&path)
-            };
+            let recent = metadata
+                .modified()
+                .ok()
+                .and_then(|t| t.elapsed().ok())
+                .is_some_and(|age| age < Duration::from_secs(300));
             tails.insert(
                 path.clone(),
                 TailState {
                     offset,
-                    pending: String::new(),
-                    dead_players,
-                    last_candidate: None,
+                    hot: (recent || created_after_start).then(Instant::now),
+                    bootstrap: offset > 0,
+                    ..Default::default()
                 },
             );
-            service_log(&format!(
-                "CS2 local controlled-bot log connected: {}",
-                path.display()
-            ));
         }
     }
 }
 
 fn read_appended_lines(path: &Path, tail: &mut TailState) -> Vec<String> {
-    let Ok(mut file) = File::open(path) else {
-        return Vec::new();
-    };
-    let Ok(length) = file.metadata().map(|metadata| metadata.len()) else {
+    let Ok(length) = fs::metadata(path).map(|metadata| metadata.len()) else {
         return Vec::new();
     };
     if length < tail.offset {
-        tail.offset = 0;
-        tail.pending.clear();
+        *tail = TailState {
+            hot: Some(Instant::now()),
+            ..Default::default()
+        };
     }
-    if length == tail.offset || file.seek(SeekFrom::Start(tail.offset)).is_err() {
+    if length == tail.offset {
+        return Vec::new();
+    }
+    let Ok(mut file) = File::open(path) else {
+        return Vec::new();
+    };
+    if tail.bootstrap {
+        // Only the prefix present at startup is historical. Don't consume a new death twice.
+        let prefix = std::io::BufReader::new((&mut file).take(tail.offset));
+        for line in std::io::BufRead::lines(prefix).map_while(Result::ok) {
+            update_dead_players(&line, &mut tail.dead_players);
+        }
+        tail.bootstrap = false;
+    }
+    tail.hot = Some(Instant::now());
+    if file.seek(SeekFrom::Start(tail.offset)).is_err() {
         return Vec::new();
     }
 
@@ -336,16 +338,6 @@ fn update_dead_players(line: &str, dead_players: &mut HashSet<String>) {
     if let Some(steamid) = logged_victim_steamid(line).or_else(|| logged_suicide_steamid(line)) {
         dead_players.insert(steamid);
     }
-}
-
-fn bootstrap_dead_players(path: &Path) -> HashSet<String> {
-    let mut dead_players = HashSet::new();
-    if let Ok(contents) = fs::read_to_string(path) {
-        for line in contents.lines() {
-            update_dead_players(line, &mut dead_players);
-        }
-    }
-    dead_players
 }
 
 async fn is_missing_gsi_candidate(
@@ -522,6 +514,40 @@ mod tests {
         parse_server_kill, steam3_to_steam64, update_dead_players,
     };
     use std::collections::HashSet;
+
+    #[test]
+    fn cold_log_loads_only_historical_deaths_on_first_append() {
+        use std::io::Write;
+        let path = std::env::temp_dir().join(format!(
+            "kc-tail-{}-{}.log",
+            std::process::id(),
+            super::unix_time_ms()
+        ));
+        std::fs::write(
+            &path,
+            "L 01:00:00: \"A<0><[U:1:123]><CT>\" [0 0 0] committed suicide with \"world\"\n",
+        )
+        .unwrap();
+        let mut tail = super::TailState {
+            offset: std::fs::metadata(&path).unwrap().len(),
+            bootstrap: true,
+            ..Default::default()
+        };
+        assert!(super::read_appended_lines(&path, &mut tail).is_empty());
+        assert!(tail.bootstrap);
+        writeln!(
+            std::fs::OpenOptions::new()
+                .append(true)
+                .open(&path)
+                .unwrap(),
+            "World triggered \"Round_Start\""
+        )
+        .unwrap();
+        assert_eq!(super::read_appended_lines(&path, &mut tail).len(), 1);
+        assert!(tail.dead_players.contains("76561197960265851"));
+        assert!(!tail.bootstrap);
+        std::fs::remove_file(path).unwrap();
+    }
 
     #[test]
     fn first_round_with_four_existing_kills_retains_fifth_count() {

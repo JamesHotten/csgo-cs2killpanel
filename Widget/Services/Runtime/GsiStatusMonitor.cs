@@ -10,6 +10,11 @@ namespace KillConfirmGameBar.Services
     {
         public bool ServiceReachable { get; }
         public bool IsGreen { get; }
+        public bool GsiActive { get; }
+        public int LegacyStatus { get; }
+        public int BotStatus { get; }
+        public int AudioStatus { get; }
+        public bool ParseFailed { get; }
         public double Posts { get; }
         public double? LastPostAgeMs { get; }
         public double ParseErrors { get; }
@@ -19,10 +24,15 @@ namespace KillConfirmGameBar.Services
             bool isGreen,
             double posts,
             double? lastPostAgeMs,
-            double parseErrors)
+            double parseErrors, bool bridgeActive = false, int legacy = 0, int bot = 0, int audio = 0, bool parseFailed = false)
         {
             ServiceReachable = serviceReachable;
-            IsGreen = isGreen;
+            GsiActive = isGreen;
+            IsGreen = isGreen || bridgeActive; // Session activity includes bridge-only events.
+            LegacyStatus = legacy;
+            BotStatus = bot;
+            AudioStatus = audio;
+            ParseFailed = parseFailed;
             Posts = posts;
             LastPostAgeMs = lastPostAgeMs;
             ParseErrors = parseErrors;
@@ -45,6 +55,8 @@ namespace KillConfirmGameBar.Services
         private readonly object _syncRoot = new object();
         private GsiStatusSnapshot _currentSnapshot = GsiStatusSnapshot.Offline;
         private Task<GsiStatusSnapshot> _currentRefreshTask;
+        private DateTimeOffset _lastRefresh;
+        private string _lastBase;
         private CancellationTokenSource _pollCancellation;
         private int _subscriberCount;
         private bool _disposed;
@@ -130,9 +142,22 @@ namespace KillConfirmGameBar.Services
                     return _currentRefreshTask;
                 }
 
+                string endpoint = LocalServiceEndpoints.BaseUri.ToString();
+                var now = DateTimeOffset.UtcNow;
+                if (_lastBase == endpoint && _currentSnapshot.ServiceReachable
+                    && now >= _lastRefresh && (now - _lastRefresh).TotalMilliseconds < 300)
+                    return Task.FromResult(_currentSnapshot);
+                _lastBase = endpoint;
+                _lastRefresh = now;
                 _currentRefreshTask = PerformRefreshAsync();
                 return _currentRefreshTask;
             }
+        }
+
+        internal static int BridgeStatus(bool found, double? activity, double now)
+        {
+            if (!found) return 0;
+            return activity > 0 && now >= activity && now - activity <= RecentGsiAgeMs ? 2 : 1;
         }
 
         private async Task<GsiStatusSnapshot> PerformRefreshAsync()
@@ -155,22 +180,22 @@ namespace KillConfirmGameBar.Services
                         double posts = json.GetNamedNumber("posts", 0);
                         double parseErrors = json.GetNamedNumber("parse_errors", 0);
                         double? ageMs = TryGetJsonNumber(json, "last_post_age_ms");
-                        bool recentlySeen = posts > 0 && ageMs.HasValue && ageMs.Value <= RecentGsiAgeMs;
+                        double now = TryGetJsonNumber(json, "server_unix_ms") ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                        double? lastError = TryGetJsonNumber(json, "last_parse_error_unix_ms");
+                        bool failed = lastError > (TryGetJsonNumber(json, "last_post_unix_ms") ?? 0)
+                            && now - lastError <= RecentGsiAgeMs;
+                        bool recentlySeen = !failed && posts > 0 && ageMs.HasValue && ageMs.Value <= RecentGsiAgeMs;
                         bool legacySelected = string.Equals(
                             GsiGameVersionSettingsStore.Load(),
                             GsiGameVersionSettingsStore.CsgoLegacy,
                             StringComparison.OrdinalIgnoreCase);
-                        bool legacyBridgeConnected = json.GetNamedBoolean("legacy_bridge_connected", false);
-                        if (legacySelected && legacyBridgeConnected)
-                        {
-                            recentlySeen = true;
-                        }
-                        bool cs2LocalBridgeConnected = json.GetNamedBoolean("cs2_local_bridge_connected", false);
-                        if (!legacySelected && cs2LocalBridgeConnected)
-                        {
-                            recentlySeen = true;
-                        }
-                        newSnapshot = new GsiStatusSnapshot(true, recentlySeen, posts, ageMs, parseErrors);
+                        bool legacyBridgeConnected = json.GetNamedBoolean("legacy_log_found", json.GetNamedBoolean("legacy_bridge_connected", false));
+                        bool cs2LocalBridgeConnected = json.GetNamedBoolean("cs2_local_log_found", json.GetNamedBoolean("cs2_local_bridge_connected", false));
+                        int legacy = BridgeStatus(legacyBridgeConnected, TryGetJsonNumber(json, "last_legacy_bridge_activity_unix_ms"), now);
+                        int bot = BridgeStatus(cs2LocalBridgeConnected, TryGetJsonNumber(json, "last_cs2_local_bridge_activity_unix_ms"), now);
+                        bool bridgeActive = (legacySelected ? legacy : bot) == 2;
+                        newSnapshot = new GsiStatusSnapshot(true, recentlySeen, posts, ageMs, parseErrors,
+                            bridgeActive, legacy, bot, (int)(TryGetJsonNumber(json, "last_audio_mix") ?? 0), failed);
                     }
                 }
             }

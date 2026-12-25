@@ -37,7 +37,17 @@ struct ControlledDeath {
     headshot: bool,
 }
 
+// Duplicate log observations must match the entire SourceMod line, including
+// timestamp, victim, controller and controlled_count. Never debounce by time alone.
+fn first_observation(recent: &mut HashMap<String, Instant>, line: &str, now: Instant) -> bool {
+    recent.retain(|_, seen| now.saturating_duration_since(*seen) < Duration::from_millis(750));
+    if recent.contains_key(line) { return false; }
+    recent.insert(line.to_owned(), now);
+    true
+}
+
 pub async fn watch_legacy_bridge_logs(app_state: Arc<AppState>) {
+    let mut recent = HashMap::new();
     let mut tails = HashMap::<PathBuf, TailState>::new();
     let mut last_discovery = Instant::now() - DISCOVERY_INTERVAL;
 
@@ -47,38 +57,35 @@ pub async fn watch_legacy_bridge_logs(app_state: Arc<AppState>) {
             last_discovery = Instant::now();
         }
 
-        let paths = tails.keys().cloned().collect::<Vec<_>>();
-        app_state
-            .legacy_bridge_connected
-            .store(paths.iter().any(|path| path.is_file()), Ordering::Relaxed);
-        for path in paths {
-            if let Some(tail) = tails.get_mut(&path)
-                && !tail.initialized
-            {
-                let Ok(metadata) = fs::metadata(&path) else {
-                    continue;
-                };
-                tail.offset = metadata.len();
-                tail.pending.clear();
+        let mut found = false;
+        for (path, tail) in &mut tails {
+            let Ok(metadata) = fs::metadata(path) else {
+                if !path.exists() { *tail = TailState::default(); }
+                continue;
+            };
+            if !metadata.is_file() { continue; }
+            found = true;
+            if !tail.initialized {
+                // Initial discovery skips existing history. A file created after
+                // discovery may already contain the first takeover.
                 tail.initialized = true;
                 service_log(&format!(
                     "Legacy controlled-bot bridge connected: {}",
                     path.display()
                 ));
-                continue;
             }
 
-            let lines = tails
-                .get_mut(&path)
-                .map(|tail| read_appended_lines(&path, tail))
-                .unwrap_or_default();
-            if !lines.is_empty() {
+            if metadata.len() == tail.offset { continue; }
+            let lines = read_appended_lines(path, tail);
+            if lines.iter().any(|line| line.contains("DEATH|") || line.contains("BOT_TAKEOVER|") || line.contains("READY|")) {
                 app_state
                     .last_legacy_bridge_activity_unix_ms
                     .store(unix_time_ms(), Ordering::Relaxed);
             }
             for line in lines {
-                if let Some(death) = parse_controlled_death(&line) {
+                if let Some(death) = parse_controlled_death(&line)
+                    && first_observation(&mut recent, &line, Instant::now())
+                {
                     app_state
                         .legacy_bridge_events
                         .fetch_add(1, Ordering::Relaxed);
@@ -87,6 +94,7 @@ pub async fn watch_legacy_bridge_logs(app_state: Arc<AppState>) {
             }
         }
 
+        app_state.legacy_bridge_connected.store(found, Ordering::Relaxed);
         sleep(POLL_INTERVAL).await;
     }
 }
@@ -241,6 +249,23 @@ fn parse_controlled_death(line: &str) -> Option<ControlledDeath> {
     })
 }
 
+const CONFIRM_WINDOW: Duration = Duration::from_millis(750);
+
+pub(crate) fn pending_count(queue: &std::collections::VecDeque<Instant>, now: Instant) -> u16 {
+    queue.iter().filter(|at| now.saturating_duration_since(**at) <= CONFIRM_WINDOW).count() as u16
+}
+
+pub(crate) fn confirm_kills(queue: &mut std::collections::VecDeque<Instant>, now: Instant, count: u16) {
+    queue.retain(|at| now.saturating_duration_since(*at) <= CONFIRM_WINDOW);
+    for _ in 0..count { queue.pop_front(); }
+}
+
+fn record_bridge_kill(queue: &mut std::collections::VecDeque<Instant>, now: Instant) {
+    confirm_kills(queue, now, 0);
+    if queue.len() >= 64 { queue.pop_front(); }
+    queue.push_back(now);
+}
+
 async fn emit_controlled_death(app_state: Arc<AppState>, death: ControlledDeath) {
     let controlled_bot_effects_enabled = app_state
         .controlled_bot_effects_enabled
@@ -263,7 +288,7 @@ async fn emit_controlled_death(app_state: Arc<AppState>, death: ControlledDeath)
     let now = Instant::now();
     if !controlled_bot_effects_enabled {
         let mut mutable = app_state.mutable.write().await;
-        mutable.last_legacy_bridge_kill_at = Some(now);
+        record_bridge_kill(&mut mutable.legacy_pending_kills, now);
         mutable.active_player.has_first_kill_in_round = true;
         drop(mutable);
         service_log("Legacy controlled-bot effect suppressed by settings");
@@ -285,7 +310,7 @@ async fn emit_controlled_death(app_state: Arc<AppState>, death: ControlledDeath)
         );
         mutable.active_player.crossfire_streak_kills = streak_count;
         mutable.active_player.last_crossfire_kill_at = Some(now);
-        mutable.last_legacy_bridge_kill_at = Some(now);
+        record_bridge_kill(&mut mutable.legacy_pending_kills, now);
         mutable.active_player.has_first_kill_in_round = true;
         (
             mutable.active_player.current_round,
@@ -455,6 +480,31 @@ mod tests {
     };
     use crate::economy::rules::EconomyVersion;
     use std::fs;
+
+    #[test]
+    fn one_takeover_event_cannot_suppress_two_rapid_gsi_kills() {
+        let mut queue = Default::default();
+        let now = super::Instant::now();
+        super::record_bridge_kill(&mut queue, now);
+        let confirmed = 2u16.min(super::pending_count(&queue, now));
+        assert_eq!(2 - confirmed, 1);
+        super::confirm_kills(&mut queue, now, confirmed);
+        assert_eq!(super::pending_count(&queue, now), 0);
+        super::record_bridge_kill(&mut queue, now);
+        super::record_bridge_kill(&mut queue, now + super::Duration::from_millis(500));
+        assert_eq!(super::pending_count(&queue, now + super::Duration::from_millis(751)), 1);
+    }
+
+    #[test]
+    fn mirrored_events_are_deduplicated_without_dropping_fast_kills() {
+        let mut recent = super::HashMap::new();
+        let now = super::Instant::now();
+        let line = "DEATH|controlled_count=1|victim_uid=24";
+        assert!(super::first_observation(&mut recent, line, now));
+        assert!(!super::first_observation(&mut recent, line, now));
+        assert!(super::first_observation(&mut recent, "DEATH|controlled_count=2|victim_uid=25", now));
+        assert!(super::first_observation(&mut recent, line, now + super::Duration::from_secs(1)));
+    }
 
     #[test]
     fn parses_only_controlled_deaths_from_sourcemod_log_lines() {

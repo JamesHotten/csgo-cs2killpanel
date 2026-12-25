@@ -18,6 +18,12 @@ namespace KillConfirmGameBar
             StorageFile initialCommonOverlayFile = null,
             StorageFile initialHeadImageFile = null)
         {
+            if (GameStyleService.Current != GameStyleMode.Crossfire)
+            {
+                await ShowMessageAsync("CF", LocalizationManager.Current == UiLanguage.SimplifiedChinese
+                    ? "请先切换到穿越火线再编辑 CF 语音包。" : "Switch to CrossFire before editing a CF audio pack.");
+                return;
+            }
             if (await TryBatchImportVoiceAsync(initialFiles, initialHeadImageFile, PackCatalogService.CreateVoicePackAsync, initialCommonOverlayFile)) return;
 
             var slots = new[]

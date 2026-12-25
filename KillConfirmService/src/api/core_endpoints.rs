@@ -11,10 +11,20 @@ pub async fn port(State(app_state): State<Arc<AppState>>) -> Json<PortResponse> 
     })
 }
 
+fn recent_log(found: bool, last: u64, now: u64) -> bool {
+    found && last != 0 && last <= now && now - last <= 120_000
+}
+
 pub async fn gsi_status(State(app_state): State<Arc<AppState>>) -> Json<GsiStatusResponse> {
     let now = unix_time_ms();
+    let legacy_log_found = app_state.legacy_bridge_connected.load(Ordering::Relaxed);
+    let cs2_local_log_found = app_state.cs2_local_bridge_connected.load(Ordering::Relaxed);
+    let legacy_ms = app_state.last_legacy_bridge_activity_unix_ms.load(Ordering::Relaxed);
+    let cs2_ms = app_state.last_cs2_local_bridge_activity_unix_ms.load(Ordering::Relaxed);
     let last_post = zero_to_none(app_state.last_gsi_post_unix_ms.load(Ordering::Relaxed));
     Json(GsiStatusResponse {
+        last_audio_mix: app_state.last_audio_mix.load(Ordering::Relaxed),
+        server_unix_ms: now,
         posts: app_state.gsi_posts.load(Ordering::Relaxed),
         parse_errors: app_state.gsi_parse_errors.load(Ordering::Relaxed),
         last_post_unix_ms: last_post,
@@ -24,20 +34,14 @@ pub async fn gsi_status(State(app_state): State<Arc<AppState>>) -> Json<GsiStatu
                 .last_gsi_parse_error_unix_ms
                 .load(Ordering::Relaxed),
         ),
-        legacy_bridge_connected: app_state.legacy_bridge_connected.load(Ordering::Relaxed),
+        legacy_log_found,
+        legacy_bridge_connected: recent_log(legacy_log_found, legacy_ms, now),
         legacy_bridge_events: app_state.legacy_bridge_events.load(Ordering::Relaxed),
-        last_legacy_bridge_activity_unix_ms: zero_to_none(
-            app_state
-                .last_legacy_bridge_activity_unix_ms
-                .load(Ordering::Relaxed),
-        ),
-        cs2_local_bridge_connected: app_state.cs2_local_bridge_connected.load(Ordering::Relaxed),
+        last_legacy_bridge_activity_unix_ms: zero_to_none(legacy_ms),
+        cs2_local_log_found,
+        cs2_local_bridge_connected: recent_log(cs2_local_log_found, cs2_ms, now),
         cs2_local_bridge_events: app_state.cs2_local_bridge_events.load(Ordering::Relaxed),
-        last_cs2_local_bridge_activity_unix_ms: zero_to_none(
-            app_state
-                .last_cs2_local_bridge_activity_unix_ms
-                .load(Ordering::Relaxed),
-        ),
+        last_cs2_local_bridge_activity_unix_ms: zero_to_none(cs2_ms),
     })
 }
 

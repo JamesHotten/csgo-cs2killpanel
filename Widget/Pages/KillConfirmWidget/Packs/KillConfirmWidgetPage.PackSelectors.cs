@@ -189,7 +189,8 @@ namespace KillConfirmGameBar
                     GetVoicePackIconUri(fallback)));
             }
 
-            PackTestSectionView.VoicePackSelector.Items.Add(CreateAddMorePackItem(true));
+            if (GameStyleService.SupportsPackEditor(GameStyleService.Current, true))
+                PackTestSectionView.VoicePackSelector.Items.Add(CreateAddMorePackItem(true));
             SelectVoicePackPreset(preferredPreset);
         }
 
@@ -246,7 +247,8 @@ namespace KillConfirmGameBar
                     GetIconPackIconUri(fallback)));
             }
 
-            PackTestSectionView.IconPackSelector.Items.Add(CreateAddMorePackItem(false));
+            if (GameStyleService.SupportsPackEditor(style, false))
+                PackTestSectionView.IconPackSelector.Items.Add(CreateAddMorePackItem(false));
             SelectIconPack(preferredIconPack);
         }
 

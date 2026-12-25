@@ -58,6 +58,12 @@ public class PreloadProbe {
   _killFxMode=2;Check(key!=GetCodeKillCacheKey("headshot","elite"),"FX settings collided");_killFxMode=1;
   _customPackHasKillFx=false;Check(key!=GetCodeKillCacheKey("headshot","elite"),"Capability refresh collided");_customPackHasKillFx=true;
   Check(CodeKillCache.ContainsKey(key),"Returning to previous settings discarded warm assets");
+  foreach(int level in new[]{2,3,4}) {
+    _eliteEffectLevel=level;
+    foreach(var r in requests)await p.LoadCodeKillAssetAsync(r.Item1,r.Item2);
+    Check(CodeKillCache.Count<=300,"Stale profiles grew beyond the cache limit");
+    Check(requests.All(r=>CodeKillCache.ContainsKey(GetCodeKillCacheKey(r.Item1,r.Item2))),"Active profile evicted");
+  }
   _mainAnimationStyle=1;Check(GetCodeKillPreloadRequests().Count==55,"Style 1 badge restrictions");
   _weaponBadgeMode=0;Check(GetCodeKillPreloadRequests().Count==25,"Badges disabled");
  }

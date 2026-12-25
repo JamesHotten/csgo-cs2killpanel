@@ -32,6 +32,12 @@ namespace KillConfirmGameBar.Services
 
     internal static partial class GameStyleService
     {
+        public static bool SupportsPackEditor(GameStyleMode mode, bool voice)
+        {
+            if (IsExtendedStyle(mode)) return false;
+            return voice || (mode != GameStyleMode.Battlefield4 && mode != GameStyleMode.Pubg);
+        }
+
         internal static bool IsExtendedStyle(GameStyleMode mode)
             => mode == GameStyleMode.Battlefield6
                 || mode == GameStyleMode.Calabiyau

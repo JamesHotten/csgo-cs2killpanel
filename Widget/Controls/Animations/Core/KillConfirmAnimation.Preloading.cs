@@ -243,8 +243,8 @@ namespace KillConfirmGameBar.Controls
 
         private static List<Tuple<string, string>> GetCodeKillPreloadRequests()
         {
-            string[] actions = { "multi1", "multi2", "multi3", "multi4", "multi5", "multi6", "code2kill",
-                "headshot", "headshot_gold", "headshot_vvip", "headshot_gold_vvip", "knife", "grenade",
+            string[] actions = { "multi1", "headshot", "knife", "grenade", "multi2", "multi3", "multi4", "multi5", "multi6", "code2kill",
+                "headshot_gold", "headshot_vvip", "headshot_gold_vvip",
                 "firstkill", "lastkill", "assist", "c4", "bomb_plant", "c4defuse", "bomb_defuse",
                 "wallshot", "headwallshot", "headwallshot_gold", "revenge", "smash" };
             var requests = new List<Tuple<string, string>>();

@@ -309,10 +309,8 @@ namespace KillConfirmGameBar
             buttonPanel.Children.Add(editButton);
             buttonPanel.Children.Add(exportButton);
             buttonPanel.Children.Add(deleteButton);
-            var preview = CreatePackPreviewImage(null);
-            await TryApplyCustomPackPreviewAsync(preview, item?.FolderPath, VoicePackHeadImageNames);
-            if (preview.Source == null)
-                preview = CreatePackPreviewImage(!item.IsBuiltIn && ValorantPackService.IsValorantPackKey(item.Key) ? "ms-appx:///Assets/GameLogos/valorant.png" : GetVoicePackIconUri(item));
+            var preview = CreateDeferredPreview(!item.IsBuiltIn && ValorantPackService.IsValorantPackKey(item.Key)
+                ? "ms-appx:///Assets/GameLogos/valorant.png" : GetVoicePackIconUri(item), item.FolderPath, VoicePackHeadImageNames);
             var row = new Grid { ColumnSpacing = 8 };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -495,8 +493,7 @@ namespace KillConfirmGameBar
             buttonPanel.Children.Add(editButton);
             buttonPanel.Children.Add(exportButton);
             buttonPanel.Children.Add(deleteButton);
-            var preview = CreatePackPreviewImage(GetIconPackIconUri(item));
-            await TryApplyCustomPackPreviewAsync(preview, item?.FolderPath, IconPackHeadImageNames);
+            var preview = CreateDeferredPreview(GetIconPackIconUri(item), item.FolderPath, IconPackHeadImageNames);
             var row = new Grid { ColumnSpacing = 8 };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
