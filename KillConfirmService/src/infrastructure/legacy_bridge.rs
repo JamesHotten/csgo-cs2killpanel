@@ -81,7 +81,8 @@ pub async fn watch_legacy_bridge_logs(app_state: Arc<AppState>) {
 
             if metadata.len() == tail.offset { continue; }
             let lines = read_appended_lines(path, tail);
-            if lines.iter().any(|line| line.contains("DEATH|") || line.contains("BOT_TAKEOVER|") || line.contains("READY|")) {
+            if lines.iter().any(|line| line.contains("DEATH|") || line.contains("BOT_TAKEOVER|")
+                || line.contains("READY|") || parse_target(line).is_some()) {
                 app_state
                     .last_legacy_bridge_activity_unix_ms
                     .store(unix_time_ms(), Ordering::Relaxed);
@@ -230,7 +231,7 @@ fn read_appended_lines(path: &Path, tail: &mut TailState) -> Vec<String> {
     super::append_log_lines(&mut tail.pending, &bytes)
 }
 
-fn parse_target(line: &str) -> Option<(&str, u8, u16, bool, &str)> {
+pub(crate) fn parse_target(line: &str) -> Option<(&str, u8, u16, bool, &str)> {
     let payload = line.split_once(": TARGET|")?.1;
     let mut fields = payload.split('|');
     let id = fields.next()?;

@@ -55,6 +55,48 @@ mod gsi_sanitizer_tests {
     }
 
     #[test]
+    fn parsed_kill_labels_cover_both_games_and_both_factions() {
+        use super::targets::{Scope, Tracker};
+        use serde_json::json;
+        use std::time::Instant;
+        let pov = "76561198000000000";
+        for game in [GsiGameVersion::Cs2, GsiGameVersion::CsgoLegacy] {
+            for (team, enemy, fallback) in [("CT", "T", "恐怖分子"), ("T", "CT", "反恐精英")] {
+                let mut tracker = Tracker::default();
+                let mut v = sample_payload();
+                v["auth"] = json!({"token":"killconfirm"});
+                v["map"]["round"] = json!(4);
+                v["player"]["team"] = json!(team);
+                v["player"]["name"] = json!("POV");
+                v["allplayers"][pov] = v["player"].clone();
+                v["allplayers"]["76561198000000001"] = v["player"].clone();
+                v["allplayers"]["76561198000000001"]["team"] = if game == GsiGameVersion::CsgoLegacy {
+                    json!(enemy.to_lowercase())
+                } else { json!(enemy) };
+                v["allplayers"]["76561198000000001"]["name"] = json!("玩家 α");
+                for count in 0..=2 {
+                    v["player"]["state"]["round_kills"] = json!(count);
+                    if count == 1 {
+                        v["allplayers"]["76561198000000001"]["state"]["health"] = json!(0);
+                    } else if count == 2 {
+                        v.as_object_mut().unwrap().remove("allplayers");
+                    }
+                    let (body, version, roster) = super::parse_gsi_frame(
+                        &serde_json::to_vec(&v).unwrap(), game).unwrap();
+                    let player = body.player.unwrap();
+                    let map = body.map.unwrap();
+                    let team = player.team.as_ref();
+                    let scope = Scope::new(version, &map.name, player.steam_id.as_deref().unwrap(), team, map.round);
+                    let label = tracker.advance(scope, roster, player.state.unwrap().round_kills,
+                        (count > 0).then_some(false), Instant::now(), count == 0)
+                        .or_else(|| super::opponent_team_display_name(team));
+                    assert_eq!(label.as_deref(), Some(if count == 1 { "玩家 α" } else { fallback }));
+                }
+            }
+        }
+    }
+
+    #[test]
     fn both_game_parsers_keep_raw_target_health_without_inventing_deaths() {
         for game in [GsiGameVersion::Cs2, GsiGameVersion::CsgoLegacy] {
             let mut value = sample_payload();

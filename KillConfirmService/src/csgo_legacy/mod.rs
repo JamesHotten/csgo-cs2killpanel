@@ -1,6 +1,7 @@
 mod map;
 mod player;
 mod values;
+pub(crate) use map::normalize_team;
 
 #[cfg(test)]
 mod tests;

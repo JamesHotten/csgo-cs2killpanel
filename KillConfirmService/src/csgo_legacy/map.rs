@@ -201,7 +201,7 @@ fn normalize_round_bomb(value: String) -> Option<String> {
     }
 }
 
-pub(super) fn normalize_team(value: String) -> Option<String> {
+pub(crate) fn normalize_team(value: String) -> Option<String> {
     match canonical_key(&value).as_str() {
         "ct" | "counterterrorist" | "counterterrorists" => Some("CT".to_string()),
         "t" | "terrorist" | "terrorists" => Some("T".to_string()),

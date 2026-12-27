@@ -18,7 +18,11 @@ fn team_code(team: &str) -> Option<u8> {
     match team {
         "T" | "TERRORIST" => Some(2),
         "CT" => Some(3),
-        _ => None,
+        _ => match crate::csgo_legacy::normalize_team(team.to_owned()).as_deref() {
+            Some("T") => Some(2),
+            Some("CT") => Some(3),
+            _ => None,
+        },
     }
 }
 
@@ -44,10 +48,8 @@ pub(super) fn roster(raw: &Value) -> Roster {
     players
         .iter()
         .filter(|(_, p)| {
-            !matches!(
-                field(p, "team").and_then(Value::as_str),
-                Some("Spectator" | "SPECTATOR")
-            )
+            !field(p, "team").and_then(Value::as_str)
+                .is_some_and(|t| t.trim().eq_ignore_ascii_case("spectator"))
         })
         .map(|(id, p)| {
             let team = team_code(field(p, "team")?.as_str()?)?;
@@ -186,20 +188,32 @@ impl Tracker {
             if !continuous || self.count.checked_add(1) != Some(count) {
                 return None;
             }
+            let death = if now.duration_since(self.last?) <= Duration::from_secs(2) {
+                unique_death(&self.players, &roster, &scope)
+            } else {
+                None
+            };
             let mut matches = self.hints.iter().filter(|h| {
                 h.ordinal == count
                     && now.saturating_duration_since(h.at) < Duration::from_millis(400)
             });
             if let Some(hint) = matches.next() {
-                if hint.headshot != hs || matches.any(|h| h.name != hint.name || h.headshot != hs) {
+                if hint.headshot != hs
+                    || matches.any(|h| h.name != hint.name || h.headshot != hs)
+                {
                     return None;
+                }
+                if let Some(name) = death {
+                    // SourceMod escapes its field delimiter. Keep the original spelling
+                    // when the roster agrees; conflicting sources are not a safe match.
+                    return (name == hint.name
+                        || (scope.game == GsiGameVersion::CsgoLegacy
+                            && name.replace('|', "/") == hint.name))
+                        .then_some(name);
                 }
                 return Some(hint.name.clone());
             }
-            if now.duration_since(self.last?) > Duration::from_secs(2) {
-                return None;
-            }
-            unique_death(&self.players, &roster, &scope)
+            death
         });
         self.hints.retain(|h| {
             h.ordinal > count && now.saturating_duration_since(h.at) < Duration::from_millis(400)
@@ -228,6 +242,52 @@ mod tests {
 
     fn scope(game: GsiGameVersion) -> Scope {
         Scope::new(game, "de_dust2", "1", Some(&TeamClass::CT), 4)
+    }
+
+    #[test]
+    fn legacy_team_aliases_and_spectators_do_not_hide_the_victim() {
+        let snapshot = |hp| roster(&json!({"AllPlayers":{
+            "1":{"name":"POV","team":"counter-terrorists","state":{"health":"90"}},
+            "2":{"Name":"目标","Team":"terrorists","State":{"Health":hp}},
+            "3":{"team":"spectator"}
+        }}));
+        assert_eq!(unique_death(&snapshot("90"), &snapshot("0"), &scope(CsgoLegacy)).as_deref(), Some("目标"));
+    }
+
+    #[test]
+    fn conflicting_single_death_and_log_must_not_label_the_wrong_player() {
+        for game in [Cs2, CsgoLegacy] {
+            let now = Instant::now();
+            let mut tracker = Tracker::default();
+            tracker.advance(scope(game), frame(100, 100), 0, None, now, true);
+            tracker.record(game, "1", 3, 1, false, "Roger", now);
+            assert_eq!(tracker.advance(scope(game), frame(0, 100), 1, Some(false), now, false), None);
+        }
+    }
+
+    #[test]
+    fn legacy_bridge_targets_work_without_roster_and_preserve_original_spelling() {
+        use crate::infrastructure::legacy_bridge::parse_target;
+        for (team, side) in [(2, TeamClass::T), (3, TeamClass::CT)] {
+            let now = Instant::now();
+            let mut tracker = Tracker::default();
+            let pov = "76561198000000000";
+            let view = || Scope::new(CsgoLegacy, "de_dust2", pov, Some(&side), 2);
+            let snapshot = |alive| Roster::from([
+                (pov.into(), (team, true, "Me".into())),
+                ("2".into(), (5-team, alive, "战队|玩家".into())),
+            ]);
+            tracker.advance(view(), snapshot(true), 0, None, now, true);
+            for ordinal in 1..=2 {
+                let line = format!("L 12/27/2026 - 13:34:15: TARGET|{pov}|{team}|{ordinal}|1|战队/玩家");
+                let (id, team, count, hs, name) = parse_target(&line).unwrap();
+                tracker.record(CsgoLegacy, id, team, count, hs, name, now);
+                let roster = if ordinal == 1 { snapshot(false) } else { Roster::new() };
+                let result = tracker.advance(view(), roster, ordinal, Some(true), now, false);
+                assert_eq!(result.as_deref(), Some(if ordinal == 1 { "战队|玩家" } else { "战队/玩家" }));
+            }
+            assert_eq!(tracker.advance(view(), Roster::new(), 3, Some(true), now, false), None);
+        }
     }
 
     #[test]
