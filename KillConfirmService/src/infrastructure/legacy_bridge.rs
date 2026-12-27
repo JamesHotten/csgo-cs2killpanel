@@ -49,11 +49,15 @@ fn first_observation(recent: &mut HashMap<String, Instant>, line: &str, now: Ins
 pub async fn watch_legacy_bridge_logs(app_state: Arc<AppState>) {
     let mut recent = HashMap::new();
     let mut tails = HashMap::<PathBuf, TailState>::new();
+    // Standalone Legacy clients need not be registered as Steam app 730.
+    let legacy_roots: Vec<_> = super::steam::cfg_installations().into_iter()
+        .filter_map(|(root, game)| (game == crate::state::GsiGameVersion::CsgoLegacy).then_some(root))
+        .collect();
     let mut last_discovery = Instant::now() - DISCOVERY_INTERVAL;
 
     loop {
         if last_discovery.elapsed() >= DISCOVERY_INTERVAL {
-            discover_bridge_logs(&mut tails);
+            discover_bridge_logs(&mut tails, &legacy_roots);
             last_discovery = Instant::now();
         }
 
@@ -83,6 +87,11 @@ pub async fn watch_legacy_bridge_logs(app_state: Arc<AppState>) {
                     .store(unix_time_ms(), Ordering::Relaxed);
             }
             for line in lines {
+                if let Some((id, team, count, hs, name)) = parse_target(&line) {
+                    app_state.mutable.write().await.targets.record(
+                        crate::state::GsiGameVersion::CsgoLegacy, id, team, count, hs, name, Instant::now());
+                    continue;
+                }
                 if let Some(death) = parse_controlled_death(&line)
                     && first_observation(&mut recent, &line, Instant::now())
                 {
@@ -106,8 +115,9 @@ fn unix_time_ms() -> u64 {
         .as_millis() as u64
 }
 
-fn discover_bridge_logs(tails: &mut HashMap<PathBuf, TailState>) {
+fn discover_bridge_logs(tails: &mut HashMap<PathBuf, TailState>, legacy_roots: &[PathBuf]) {
     let mut roots = detect_counter_strike_roots();
+    roots.extend_from_slice(legacy_roots);
     roots.extend(configured_legacy_server_roots());
     for root in roots {
         if root.join("game").join("csgo").is_dir() {
@@ -220,6 +230,18 @@ fn read_appended_lines(path: &Path, tail: &mut TailState) -> Vec<String> {
     super::append_log_lines(&mut tail.pending, &bytes)
 }
 
+fn parse_target(line: &str) -> Option<(&str, u8, u16, bool, &str)> {
+    let payload = line.split_once(": TARGET|")?.1;
+    let mut fields = payload.split('|');
+    let id = fields.next()?;
+    let team = match fields.next()? { "2" => 2, "3" => 3, _ => return None };
+    let count = fields.next()?.parse().ok()?;
+    let headshot = match fields.next()? { "0" => false, "1" => true, _ => return None };
+    let name = crate::gsi::targets::clean(fields.next()?)?;
+    if fields.next().is_some() || count == 0 || id.parse::<u64>().ok()? == 0 { return None; }
+    Some((id, team, count, headshot, name))
+}
+
 fn parse_controlled_death(line: &str) -> Option<ControlledDeath> {
     let payload = line.split_once("DEATH|")?.1;
     let fields = payload
@@ -235,7 +257,13 @@ fn parse_controlled_death(line: &str) -> Option<ControlledDeath> {
         enemies_alive_after: fields.get("enemies_alive_after")?.parse().ok()?,
         attacker_user_id: fields.get("attacker_uid")?.to_string(),
         attacker_name: fields.get("attacker_name")?.to_string(),
-        victim_name: fields.get("victim_name")?.to_string(),
+        victim_name: crate::gsi::targets::clean(fields.get("victim_name").copied().unwrap_or(""))
+            .filter(|name| *name != "none")
+            .unwrap_or(match fields.get("attacker_team").copied() {
+                Some("2") => "反恐精英",
+                Some("3") => "恐怖分子",
+                _ => "敌方玩家",
+            }).to_owned(),
         weapon: fields.get("weapon")?.to_ascii_lowercase(),
         headshot: fields.get("headshot") == Some(&"1"),
     })
@@ -496,6 +524,15 @@ mod tests {
         assert!(!super::first_observation(&mut recent, line, now));
         assert!(super::first_observation(&mut recent, "DEATH|controlled_count=2|victim_uid=25", now));
         assert!(super::first_observation(&mut recent, line, now + super::Duration::from_secs(1)));
+    }
+
+    #[test]
+    fn target_hint_is_not_a_controlled_kill() {
+        let line = "L 08/11/2026 - 01:28:38: TARGET|76561197960265851|3|1|1|玩家甲";
+        assert_eq!(super::parse_target(line), Some(("76561197960265851",3,1,true,"玩家甲")));
+        assert!(super::parse_controlled_death(line).is_none());
+        assert!(super::parse_target(&line.replace("76561197960265851", "BOT")).is_none());
+        assert!(super::parse_target(&line.replace("玩家甲", "   ")).is_none());
     }
 
     #[test]

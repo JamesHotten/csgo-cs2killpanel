@@ -55,6 +55,23 @@ mod gsi_sanitizer_tests {
     }
 
     #[test]
+    fn both_game_parsers_keep_raw_target_health_without_inventing_deaths() {
+        for game in [GsiGameVersion::Cs2, GsiGameVersion::CsgoLegacy] {
+            let mut value = sample_payload();
+            value["auth"] = serde_json::json!({"token":"killconfirm"});
+            value["allplayers"] = serde_json::json!({
+                "76561198000000001":{"name":"测试玩家","team":"CT","state":{"health":0}}
+            });
+            let parse = |v: &serde_json::Value| {
+                super::parse_gsi_frame(&serde_json::to_vec(v).unwrap(), game).unwrap().2
+            };
+            assert_eq!(parse(&value)["76561198000000001"], (3, false, "测试玩家".into()));
+            value["allplayers"]["76561198000000001"]["state"] = serde_json::json!({});
+            assert!(parse(&value).is_empty());
+        }
+    }
+
+    #[test]
     fn oversized_counters_are_clamped_not_rejected() {
         let mut value = sample_payload();
         sanitize_cs2_numeric_fields(&mut value);

@@ -115,6 +115,7 @@
             pending_last_kill_for_next = None;
         } else {
             pending_last_kill_for_next = Some(PendingLastKill {
+                target_name: target_name.clone(),
                 confirmation_frames_remaining: FINAL_KILL_CONFIRMATION_FRAMES,
                 kill_count: event_kill_count,
                 is_headshot,
@@ -215,7 +216,7 @@
                     round_number: current_round,
                     money_epoch: current_money_epoch,
                     player_name: player_name.clone(),
-                    target_name: target_name.clone(),
+                    target_name: pending_last_kill.target_name.clone().or_else(|| target_name.clone()),
                     steamid: steamid.to_string(),
                 });
                 debug!(

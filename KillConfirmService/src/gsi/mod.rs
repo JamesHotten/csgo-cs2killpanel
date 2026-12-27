@@ -25,6 +25,7 @@ use crate::state::{
     MoneyRewardMode, PendingLastKill, TrackedRoundPhase, WeaponKillContext,
 };
 
+pub(crate) mod targets;
 include!("combat.rs");
 include!("update.rs");
 include!("parsing.rs");

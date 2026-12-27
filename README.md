@@ -125,7 +125,9 @@ Legacy controlled-bot kills require:
 KillConfirmService\legacy_bridge\killconfirm_bridge.smx
 ```
 
-Install it into the Legacy client or server SourceMod `plugins` directory. The bridge forwards only kills after a bot takeover; ordinary player and observed-player kills remain sourced from GSI to prevent duplicate effects.
+Install it into the Legacy client or server SourceMod `plugins` directory. The bridge triggers effects only after a bot takeover. Ordinary player and observed-player kills still use GSI. Bridge 0.3.0 also logs victim metadata for ordinary kills without triggering additional effects. Older bridges still work without this metadata.
+
+Kill labels prefer a victim name from a matching CS2 local or Legacy bridge log entry. Otherwise, consecutive GSI rosters can identify a single enemy death for a single kill. Uncertain labels retain the opposing team name. Effects do not wait for logs or require access to remote server logs.
 
 For a Legacy server running on this PC, list its root in:
 

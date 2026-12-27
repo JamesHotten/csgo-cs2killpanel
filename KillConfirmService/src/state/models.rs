@@ -1,6 +1,7 @@
 use gsi_cs2::weapon::WeaponName;
 
 pub struct Mutable {
+    pub targets: crate::gsi::targets::Tracker,
     pub active_player: TrackedPlayerState,
     pub active_observed_player_id: Option<String>,
     pub last_effective_gsi_game_version: Option<GsiGameVersion>,

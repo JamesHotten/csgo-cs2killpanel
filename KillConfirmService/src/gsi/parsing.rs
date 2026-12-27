@@ -20,10 +20,18 @@ fn parse_gsi_body(body: &[u8], game_version: GsiGameVersion) -> Result<Body, Gsi
     parse_gsi_body_with_version(body, game_version).map(|(body, _)| body)
 }
 
+#[cfg(test)]
 fn parse_gsi_body_with_version(
     body: &[u8],
     configured_game_version: GsiGameVersion,
 ) -> Result<(Body, GsiGameVersion), GsiBodyError> {
+    parse_gsi_frame(body, configured_game_version).map(|(data, game, _)| (data, game))
+}
+
+fn parse_gsi_frame(
+    body: &[u8],
+    configured_game_version: GsiGameVersion,
+) -> Result<(Body, GsiGameVersion, targets::Roster), GsiBodyError> {
     let mut value: serde_json::Value = serde_json::from_slice(body)?;
     let game_version = detect_gsi_game_version(&value).unwrap_or(configured_game_version);
     let valid_auth = match game_version {
@@ -34,14 +42,24 @@ fn parse_gsi_body_with_version(
         return Err(GsiBodyError::Unauthorized);
     }
 
+    // Read raw health before sanitizing: missing or invalid health is not a death.
+    let roster = targets::roster(&value);
     match game_version {
         GsiGameVersion::Cs2 => {
             normalize_cs2_map_mode(&mut value);
             sanitize_cs2_numeric_fields(&mut value);
-            Ok((serde_json::from_value(value)?, game_version))
+            // Some feeds omit mandatory armor/equipment fields for other players.
+            // Do not manufacture those values or drop the POV's valid kill frame.
+            if value.get("allplayers").is_some() {
+                if let Ok(data) = <Body as serde::Deserialize>::deserialize(&value) {
+                    return Ok((data, game_version, roster));
+                }
+                value.as_object_mut().unwrap().remove("allplayers");
+            }
+            Ok((serde_json::from_value(value)?, game_version, roster))
         }
         GsiGameVersion::CsgoLegacy => {
-            Ok((crate::csgo_legacy::parse_body(value)?, game_version))
+            Ok((crate::csgo_legacy::parse_body(value)?, game_version, roster))
         }
     }
 }

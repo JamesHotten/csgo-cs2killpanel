@@ -5,8 +5,8 @@ pub async fn update(
     let gsi_start = Instant::now();
     let configured_gsi_game_version =
         GsiGameVersion::from_u8(app_state.gsi_game_version.load(Ordering::Relaxed));
-    let (data, gsi_game_version): (Body, GsiGameVersion) =
-        match parse_gsi_body_with_version(&body, configured_gsi_game_version) {
+    let (data, gsi_game_version, roster) =
+        match parse_gsi_frame(&body, configured_gsi_game_version) {
         Ok(parsed) => parsed,
         Err(error) => {
             let errors = app_state.gsi_parse_errors.fetch_add(1, Ordering::Relaxed) + 1;
@@ -371,8 +371,8 @@ pub async fn update(
     };
 
     let (
-        pending_last_kill_for_next,
-        kill_event_to_send,
+        mut pending_last_kill_for_next,
+        mut kill_event_to_send,
         badge_only_event_to_send,
         death_event_to_send,
         assist_event_to_send,
@@ -382,6 +382,22 @@ pub async fn update(
     ) = include!("event_decisions.rs");
 
     let mut binding = app_state.mutable.write().await;
+    // A winning kill can arrive with the incremented completed-round counter.
+    let target_round = if phase_transition_to_over && previous_round.checked_add(1) == Some(current_round) {
+        previous_round
+    } else {
+        current_round
+    };
+    let scope = targets::Scope::new(gsi_game_version, &map_data.name, &steamid, player_team, target_round);
+    let single = kill_event_to_send.is_some() && observed_kill_delta == 1 && !reset_bridge;
+    let victim = binding.targets.advance(scope, roster, current_kills,
+        single.then_some(current_hs_kills > origin_hs_kills), now, reset_bridge);
+    if let (Some(name), Some(event)) = (victim, kill_event_to_send.as_mut()) {
+        event.target_name = Some(name.clone());
+        if let Some(pending) = pending_last_kill_for_next.as_mut() {
+            pending.target_name = Some(name);
+        }
+    }
     binding.last_bomb_state = current_bomb_state;
     binding.last_bomb_player = current_bomb_player;
     binding.last_round_bomb_state = current_round_bomb_state;

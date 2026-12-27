@@ -8,13 +8,15 @@ public Plugin myinfo =
     name = "KillConfirm Legacy Bridge",
     author = "KillConfirmGameBar",
     description = "Exposes Legacy death and bot-control events to the local overlay service",
-    version = "0.2.0",
+    version = "0.3.0",
     url = ""
 };
 
 char g_LogPath[PLATFORM_MAX_PATH];
 int g_ControlledBotUserId[MAXPLAYERS + 1];
 int g_ControlledKillCount[MAXPLAYERS + 1];
+int g_TargetCount[MAXPLAYERS + 1];
+bool g_HaveRoundStart;
 
 public void OnPluginStart()
 {
@@ -22,21 +24,25 @@ public void OnPluginStart()
     HookEvent("player_death", Event_PlayerDeath, EventHookMode_Post);
     HookEventEx("bot_takeover", Event_BotTakeover, EventHookMode_Post);
     HookEvent("round_start", Event_RoundStart, EventHookMode_PostNoCopy);
-    WriteBridgeLine("READY|version=0.2.0");
+    WriteBridgeLine("READY|version=0.3.0");
 }
 
 public void OnMapStart()
 {
+    g_HaveRoundStart = false;
     ClearAllControlState();
 }
 
 public void OnClientDisconnect(int client)
 {
+    g_TargetCount[client] = 0;
     ClearControlState(client);
 }
 
 public void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
 {
+    g_HaveRoundStart = true;
+    for (int i = 1; i <= MaxClients; i++) g_TargetCount[i] = 0;
     ClearAllControlState();
 }
 
@@ -51,6 +57,22 @@ public void Event_PlayerDeath(Event event, const char[] name, bool dontBroadcast
 
     if (!controlled)
     {
+        // Metadata only. The overlay still requires a matching GSI kill.
+        if (g_HaveRoundStart && IsUsableClient(attacker) && IsUsableClient(victim)
+            && GetClientTeam(attacker) >= 2 && GetClientTeam(victim) >= 2
+            && GetClientTeam(attacker) != GetClientTeam(victim))
+        {
+            g_TargetCount[attacker]++;
+            char steam[64], target[MAX_NAME_LENGTH], hint[384];
+            if (GetClientAuthId(attacker, AuthId_SteamID64, steam, sizeof(steam), false)
+                && GetClientName(victim, target, sizeof(target)))
+            {
+                Sanitize(target, sizeof(target));
+                FormatEx(hint, sizeof(hint), "TARGET|%s|%d|%d|%d|%s",
+                    steam, GetClientTeam(attacker), g_TargetCount[attacker], event.GetBool("headshot"), target);
+                WriteBridgeLine(hint);
+            }
+        }
         if (victimWasController)
         {
             ClearControlState(victim);
@@ -77,7 +99,7 @@ public void Event_PlayerDeath(Event event, const char[] name, bool dontBroadcast
     FormatEx(
         line,
         sizeof(line),
-        "DEATH|controlled=1|controlled_bot_uid=%d|controlled_count=%d|enemies_alive_after=%d|attacker_uid=%d|attacker_client=%d|attacker_auth=%s|attacker_name=%s|attacker_bot=%d|victim_uid=%d|victim_client=%d|victim_auth=%s|victim_name=%s|weapon=%s|headshot=%d",
+        "DEATH|controlled=1|controlled_bot_uid=%d|controlled_count=%d|enemies_alive_after=%d|attacker_uid=%d|attacker_client=%d|attacker_auth=%s|attacker_name=%s|attacker_bot=%d|victim_uid=%d|victim_client=%d|victim_auth=%s|victim_name=%s|weapon=%s|headshot=%d|attacker_team=%d",
         g_ControlledBotUserId[attacker],
         g_ControlledKillCount[attacker],
         enemiesAliveAfter,
@@ -91,7 +113,8 @@ public void Event_PlayerDeath(Event event, const char[] name, bool dontBroadcast
         victimAuth,
         victimName,
         weapon,
-        event.GetBool("headshot")
+        event.GetBool("headshot"),
+        attackerTeam
     );
     WriteBridgeLine(line);
 

@@ -70,7 +70,7 @@ pub(crate) fn detect_counter_strike_root(version: GsiGameVersion) -> Option<Path
     cfg_installations().into_iter().find_map(|(root, game)| (game == version).then_some(root))
 }
 
-// Only scan library siblings on explicit CFG requests, never in the log polling loop.
+// Scan siblings on explicit CFG requests or once at bridge startup, never in the polling loop.
 pub(crate) fn cfg_installations() -> Vec<(PathBuf, GsiGameVersion)> {
     let mut common = Vec::new();
     for steam in steam_dir_candidates() {

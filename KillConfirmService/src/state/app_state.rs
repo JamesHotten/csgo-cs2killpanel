@@ -1,5 +1,6 @@
 #[derive(Clone, Debug)]
 pub struct PendingLastKill {
+    pub target_name: Option<String>,
     pub confirmation_frames_remaining: u8,
     pub kill_count: u16,
     pub is_headshot: bool,

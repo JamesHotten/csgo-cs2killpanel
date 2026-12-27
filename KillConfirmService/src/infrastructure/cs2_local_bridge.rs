@@ -41,12 +41,28 @@ struct TailState {
     offset: u64,
     pending: Vec<u8>,
     dead_players: HashSet<String>,
+    round_counts: Option<HashMap<String, u16>>,
     last_candidate: Option<u64>,
     hot: Option<Instant>,
     bootstrap: bool,
 }
 
 impl TailState {
+    fn log_ordinal(&mut self, line: &str, kill: Option<&ServerKill>) -> Option<u16> {
+        if is_round_start_line(line) {
+            self.round_counts = Some(HashMap::new());
+        } else if is_round_end_line(line) || line.ends_with("Log file closed") {
+            self.round_counts = None;
+        }
+        let kill = kill?;
+        let counts = self.round_counts.as_mut()?;
+        if !matches!((kill.attacker_team.as_str(), kill.victim_team.as_str()),
+            ("TERRORIST", "CT") | ("CT", "TERRORIST")) { return None; }
+        let count = counts.entry(kill.attacker_steamid.clone()).or_default();
+        *count = count.saturating_add(1);
+        Some(*count)
+    }
+
     fn track_final_candidate(&mut self, line: &str, queue: &mut VecDeque<PendingServerKill>) {
         // Any later kill (including a BOT attacker rejected by parse_server_kill)
         // supersedes this file's candidate, never another server's queue entry.
@@ -115,7 +131,15 @@ pub async fn watch_cs2_local_server_logs(app_state: Arc<AppState>) {
             }
             for line in lines {
                 tail.track_final_candidate(&line, &mut pending_kills);
-                if let Some(kill) = parse_server_kill(&line) {
+                let parsed = parse_server_kill(&line);
+                let ordinal = tail.log_ordinal(&line, parsed.as_ref());
+                if let Some(kill) = parsed {
+                    if let Some(count) = ordinal {
+                        app_state.mutable.write().await.targets.record(
+                            crate::state::GsiGameVersion::Cs2, &kill.attacker_steamid,
+                            if kill.attacker_team == "CT" { 3 } else { 2 },
+                            count, kill.headshot, &kill.victim_name, Instant::now());
+                    }
                     let attacker_was_dead = tail.dead_players.contains(&kill.attacker_steamid);
                     if kill.attacker_team != kill.victim_team
                         && is_missing_gsi_candidate(&app_state, &kill, attacker_was_dead).await
@@ -239,6 +263,7 @@ fn read_appended_lines(path: &Path, tail: &mut TailState) -> Vec<String> {
         // Only the prefix present at startup is historical. Don't consume a new death twice.
         let prefix = std::io::BufReader::new((&mut file).take(tail.offset));
         for line in std::io::BufRead::lines(prefix).map_while(Result::ok) {
+            tail.log_ordinal(&line, parse_server_kill(&line).as_ref());
             update_dead_players(&line, &mut tail.dead_players);
         }
         tail.bootstrap = false;
@@ -434,10 +459,13 @@ async fn forward_missing_gsi_kill(app_state: Arc<AppState>, pending: PendingServ
             mutable.cs2_local_log_round_kills
         };
         mutable.active_player.has_first_kill_in_round = true;
+        let target_name = crate::gsi::targets::clean(&pending.kill.victim_name)
+            .unwrap_or(if pending.kill.victim_team == "CT" { "反恐精英" } else { "恐怖分子" }).to_owned();
         mutable.active_player.pending_last_kill = if pending.is_last {
             None
         } else {
             Some(PendingLastKill {
+                target_name: Some(target_name.clone()),
                 confirmation_frames_remaining: 3,
                 kill_count,
                 is_headshot: pending.kill.headshot,
@@ -467,7 +495,7 @@ async fn forward_missing_gsi_kill(app_state: Arc<AppState>, pending: PendingServ
             round_number: mutable.active_player.current_round,
             money_epoch: mutable.active_player.money_epoch,
             player_name: pending.kill.attacker_name.clone(),
-            target_name: Some(pending.kill.victim_name.clone()),
+            target_name: Some(target_name),
             steamid: pending.kill.attacker_steamid.clone(),
         }
     };
@@ -611,6 +639,21 @@ mod tests {
             queue.iter().map(|kill| kill.is_last).collect::<Vec<_>>(),
             [false, false, false, false, true]
         );
+    }
+
+    #[test]
+    fn log_ordinal_needs_round_boundary_and_resets() {
+        let mut tail = super::TailState::default();
+        let line = r#"L 02:30:47: "James<0><[U:1:123]><TERRORIST>" [0 0 0] killed "Colin<9><BOT><CT>" [0 0 0] with "ak47" (headshot)"#;
+        let kill = parse_server_kill(line).unwrap();
+        assert_eq!(tail.log_ordinal(line, Some(&kill)), None);
+        for _ in 0..2 {
+            tail.log_ordinal(r#"World triggered "Round_Start""#, None);
+            assert_eq!(tail.log_ordinal(line, Some(&kill)), Some(1));
+            assert_eq!(tail.log_ordinal(line, Some(&kill)), Some(2));
+            tail.log_ordinal(r#"World triggered "Round_End""#, None);
+            assert_eq!(tail.log_ordinal(line, Some(&kill)), None);
+        }
     }
 
     #[test]

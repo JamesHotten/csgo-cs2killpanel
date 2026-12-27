@@ -123,6 +123,7 @@ mod tests {
     #[test]
     fn final_kill_history_expires_after_three_following_frames() {
         let pending = PendingLastKill {
+            target_name: Some("Colin".into()),
             confirmation_frames_remaining: 3,
             kill_count: 2,
             is_headshot: false,
@@ -134,6 +135,7 @@ mod tests {
         };
         let after_one = advance_pending_last_kill_frame(Some(pending)).unwrap();
         assert_eq!(after_one.confirmation_frames_remaining, 2);
+        assert_eq!(after_one.target_name.as_deref(), Some("Colin"));
         let after_two = advance_pending_last_kill_frame(Some(after_one)).unwrap();
         assert_eq!(after_two.confirmation_frames_remaining, 1);
         assert!(pending_last_kill_is_confirmable(Some(&after_two)));
