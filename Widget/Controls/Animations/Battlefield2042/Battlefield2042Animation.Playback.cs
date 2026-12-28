@@ -192,6 +192,19 @@ namespace KillConfirmGameBar.Controls
                 }
             }
 
+            // A same-frame streak can already have rows scheduled in the future.
+            // Schedule both settlement columns after the last outstanding row.
+            if (IsRoundBonusEvent(eventKind))
+            {
+                foreach (var row in _battlefield2042HudState.FeedItems)
+                {
+                    if (!row.IsExiting)
+                    {
+                        feedRevealTimeMs = Math.Max(feedRevealTimeMs, row.RevealTimeMs + Battlefield2042QueueDelayMs);
+                    }
+                }
+            }
+
             var feedItem = CreateBattlefield2042FeedItem(
                 isHeadshot, isKnifeKill, isGrenadeKill, isAssist,
                 targetName, weaponName, reward, eventKind, feedRevealTimeMs,
@@ -224,7 +237,7 @@ namespace KillConfirmGameBar.Controls
             }
 
             _battlefield2042HudState.ExitSequenceStarted = false;
-            _battlefield2042HudState.KillLogExpiresAtMs = now + Battlefield2042KillLogDurationMs;
+            _battlefield2042HudState.KillLogExpiresAtMs = feedRevealTimeMs + Battlefield2042KillLogDurationMs;
             _battlefield2042HudState.LastKillLogTriggerTimeMs = now;
             int iconGeneration = _battlefield2042HudState.IconGeneration;
             SpriteCanvas.Invalidate();

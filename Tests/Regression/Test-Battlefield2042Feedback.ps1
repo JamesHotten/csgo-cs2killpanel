@@ -139,6 +139,17 @@ public sealed class Battlefield2042FeedbackChecks
         Check(FormatBattlefield2042MoneyTotal(16000, false) == "TOTAL $16,000", "English total missing label.");
         Check(CreateBattlefield2042FeedItem(false, false, false, false, null, null, 0, "unknown", 0, true).EventLabel == "击杀", "Unknown event lost its fallback.");
 
+        foreach (string outcome in new[] { "round_win", "round_loss" })
+        {
+            var burst = new Battlefield2042FeedbackChecks();
+            for (int i = 1; i <= 5; i++)
+                burst.AddBattlefield2042Event(i, false, false, false, false, "P", "AK", 300, "kill", 1, 0);
+            burst.AddBattlefield2042Event(0, false, false, false, false, "", "", 0, outcome, 1, 0);
+            var state = burst._battlefield2042HudState;
+            Check(state.FeedItems.Last().RevealTimeMs > state.FeedItems[4].RevealTimeMs
+                && state.MoneyItems.Last().RevealTimeMs == state.FeedItems.Last().RevealTimeMs,
+                "Round settlement overtook the final kill.");
+        }
         // Mix delayed kills, objectives, assists and zero-reward rows in one burst.
         var mixed = new Battlefield2042FeedbackChecks();
         for (int i = 0; i < 12; i++)

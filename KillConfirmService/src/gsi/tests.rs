@@ -158,6 +158,18 @@ mod tests {
     }
 
     #[test]
+    fn only_unresolved_eliminations_need_a_settlement_grace_period() {
+        use super::{should_wait_for_final_frame, DelayedLastKillDecision::*};
+        for decision in [Allow, Wait, Reject] {
+            assert!(!should_wait_for_final_frame(1, decision));
+            assert!(!should_wait_for_final_frame(2, decision));
+        }
+        assert!(should_wait_for_final_frame(0, Allow));
+        assert!(should_wait_for_final_frame(0, Wait));
+        assert!(!should_wait_for_final_frame(0, Reject));
+    }
+
+    #[test]
     fn objective_round_end_does_not_replay_a_pending_kill_as_the_last_kill() {
         assert_eq!(
             classify_delayed_last_kill(

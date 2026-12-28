@@ -23,7 +23,10 @@ namespace KillConfirmGameBar.Controls
             bool textOnlyEvent = IsBattlefieldTextOnlyEvent(icon.KillType == BattlefieldKillTypeAssist, icon.EventKind);
             if (textOnlyEvent || !includeKillFeed)
             {
-                _battlefield5ScrollState.KillFeedItem = null;
+                if (!includeKillFeed || !IsRoundBonusEvent(icon.EventKind))
+                {
+                    _battlefield5ScrollState.KillFeedItem = null;
+                }
             }
             else
             {

@@ -398,6 +398,16 @@ pub async fn update(
             pending.target_name = Some(name);
         }
     }
+    // An elimination can be reported one GSI frame before the kill counter.
+    // Hold only settlement, never the GSI response or a combat event.
+    let wait_for_final_frame = round_bonus_event_to_send.is_some() && should_wait_for_final_frame(
+        observed_kill_delta,
+        classify_delayed_last_kill(
+            round.and_then(|r| r.bomb.as_ref()),
+            current_bomb_state.as_deref(),
+            latest_round_outcome,
+        ),
+    );
     binding.last_bomb_state = current_bomb_state;
     binding.last_bomb_player = current_bomb_player;
     binding.last_round_bomb_state = current_round_bomb_state;
@@ -552,16 +562,21 @@ pub async fn update(
         });
     }
     if let Some(round_bonus_event) = round_bonus_event_to_send {
-        if !wait_for_log {
+        let defer_result = wait_for_log || wait_for_final_frame;
+        if !defer_result {
             app_state.events.publish(round_bonus_event.clone()).await;
         }
         let audio_event = round_bonus_event;
         let app_state_clone = app_state.clone();
         tokio::spawn(async move {
-            if wait_for_log {
-                crate::infrastructure::cs2_local_bridge::wait_for_local_kill(
-                    &app_state_clone.cs2_local_kill_pending,
-                ).await;
+            if defer_result {
+                if wait_for_log {
+                    crate::infrastructure::cs2_local_bridge::wait_for_local_kill(
+                        &app_state_clone.cs2_local_kill_pending,
+                    ).await;
+                } else {
+                    tokio::time::sleep(Duration::from_millis(150)).await;
+                }
                 {
                     let state = app_state_clone.mutable.read().await;
                     if state.last_effective_gsi_game_version != Some(gsi_game_version)

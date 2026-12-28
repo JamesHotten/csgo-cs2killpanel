@@ -229,6 +229,16 @@ namespace KillConfirmGameBar
 
         private static string GetTestPresetLabel(string tag, bool isChinese)
         {
+            if (GameStyleService.Current == GameStyleMode.Csol)
+            {
+                switch (tag)
+                {
+                    case "one_last": return isChinese ? "5杀尾杀" : "5th kill (last)";
+                    case "gold_last": return isChinese ? "5杀黄金尾杀" : "5th kill (gold last)";
+                    case "badge_last": return isChinese ? "5杀尾杀徽章" : "5th kill (last badge)";
+                }
+            }
+
             if (!isChinese)
             {
                 switch (tag)

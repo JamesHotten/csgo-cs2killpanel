@@ -229,6 +229,7 @@ namespace KillConfirmGameBar
                 ["eight"] = new TestPreset(8),
                 ["nine"] = new TestPreset(9),
                 ["badge_first"] = new TestPreset(1, isFirstKill: true, playMainAnimation: false),
+                ["badge_last"] = new TestPreset(1, isLastKill: true, playMainAnimation: false),
                 ["bomb_plant"] = new TestPreset(0, playMainAnimation: true, animationKey: "bomb_plant", eventChannel: KillEventChannels.Economy, eventKind: "bomb_plant", weaponName: "C4", moneyReward: 300),
                 ["bomb_defuse"] = new TestPreset(0, playMainAnimation: true, animationKey: "bomb_defuse", eventChannel: KillEventChannels.Economy, eventKind: "bomb_defuse", weaponName: "Defuse Kit", moneyReward: 300),
                 ["hostage_interact"] = new TestPreset(0, playMainAnimation: true, animationKey: "hostage_interact", eventChannel: KillEventChannels.Economy, eventKind: "hostage_interact", weaponName: "Hostage", moneyReward: 800),

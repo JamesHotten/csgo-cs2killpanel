@@ -71,7 +71,9 @@ namespace KillConfirmGameBar.Controls
             }
 
             public int KillType { get; }
-            public CanvasBitmap Icon { get; }
+            public CanvasBitmap Icon { get; set; }
+            public bool WaitingForIcon { get; set; }
+            public double WaitStartMs { get; set; } = -1;
             public double DisplayDurationMs { get; }
             public int KillCount { get; }
             public string PlayerName { get; }

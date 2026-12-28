@@ -26,58 +26,44 @@ namespace KillConfirmGameBar.Controls
             int generation = _battlefield5Generation;
             int killType = ResolveBattlefieldKillType(isHeadshot, isKnifeKill, isAssist);
             string normalizedEventKind = NormalizeBattlefieldEventKind(isAssist, eventKind);
-            if (IsBattlefieldTextOnlyEvent(isAssist, normalizedEventKind))
+            bool textOnly = IsBattlefieldTextOnlyEvent(isAssist, normalizedEventKind);
+            var item = new Battlefield5ScrollIcon(
+                killType, null, Battlefield5DisplaySeconds * 1000, Math.Max(0, killCount),
+                string.IsNullOrWhiteSpace(playerName) ? string.Empty : playerName.Trim(),
+                ResolveBattlefieldWeaponName(weaponLabel), Math.Max(0, moneyReward),
+                normalizedEventKind, roundNumber, moneyEpoch);
+
+            // Reserve the row before loading: a cached reward must not pass a cold kill.
+            var pending = _battlefield5ScrollState.PendingIcons;
+            item.WaitingForIcon = !textOnly;
+            pending.Add(item);
+            if (pending.Count > Battlefield5MaxPendingIcons)
             {
-                AddBattlefield5TextEvent(new Battlefield5ScrollIcon(
-                    killType,
-                    null,
-                    Battlefield5DisplaySeconds * 1000,
-                    Math.Max(0, killCount),
-                    string.IsNullOrWhiteSpace(playerName) ? string.Empty : playerName.Trim(),
-                    ResolveBattlefieldWeaponName(weaponLabel),
-                    Math.Max(0, moneyReward),
-                    normalizedEventKind,
-                    Math.Max(0, roundNumber),
-                    Math.Max(0, moneyEpoch)),
-                    _playbackClock.IsRunning ? _playbackClock.Elapsed.TotalMilliseconds : 0);
-                StartBattlefield5Scrolling();
+                pending.RemoveAt(0);
+            }
+            StartBattlefield5Scrolling();
+            if (textOnly)
+            {
+                ProcessBattlefield5PendingIcons(_playbackClock.Elapsed.TotalMilliseconds);
                 return;
             }
+            item.WaitStartMs = _playbackClock.Elapsed.TotalMilliseconds;
 
-            string iconFileName = GetBattlefieldIconFileName("bf5", isHeadshot, isAssist, isKnifeKill);
-
-            CanvasBitmap icon;
+            CanvasBitmap icon = null;
             try
             {
-                icon = await LoadBattlefieldIconAsync("bf5", iconFileName);
+                icon = await LoadBattlefieldIconAsync("bf5", GetBattlefieldIconFileName("bf5", isHeadshot, isAssist, isKnifeKill));
             }
             catch
             {
-                return;
+                // A missing bitmap must not suppress the kill text or block settlement.
             }
 
-            if (generation != _battlefield5Generation)
+            if (generation == _battlefield5Generation && pending.Contains(item))
             {
-                return;
+                item.Icon = icon;
+                item.WaitingForIcon = false;
             }
-
-            _battlefield5ScrollState.PendingIcons.Add(new Battlefield5ScrollIcon(
-                killType,
-                icon,
-                Battlefield5DisplaySeconds * 1000,
-                Math.Max(0, killCount),
-                string.IsNullOrWhiteSpace(playerName) ? string.Empty : playerName.Trim(),
-                ResolveBattlefieldWeaponName(weaponLabel),
-                Math.Max(0, moneyReward),
-                normalizedEventKind,
-                Math.Max(0, roundNumber),
-                Math.Max(0, moneyEpoch)));
-            if (_battlefield5ScrollState.PendingIcons.Count > Battlefield5MaxPendingIcons)
-            {
-                _battlefield5ScrollState.PendingIcons.RemoveAt(0);
-            }
-
-            StartBattlefield5Scrolling();
         }
 
         private void StartBattlefield5Scrolling()

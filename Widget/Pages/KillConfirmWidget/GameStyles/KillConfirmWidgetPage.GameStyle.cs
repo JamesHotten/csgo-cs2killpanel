@@ -67,6 +67,7 @@ namespace KillConfirmGameBar
             bool crossfire = GameStyleService.Current == GameStyleMode.Crossfire;
             GameThemePalette theme = GameThemePalette.Current;
             PackTestSectionView.PackTestSection.Visibility = Visibility.Visible;
+            ApplyTestPresetLabels();
 
             MountAdvancedEffectsPanel();
 

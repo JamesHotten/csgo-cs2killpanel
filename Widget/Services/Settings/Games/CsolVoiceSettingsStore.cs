@@ -23,7 +23,6 @@ namespace KillConfirmGameBar.Services
 
         private const string FirstKillIconSettingKey = "CsolFirstKillIcon";
         private const string LastKillIconSettingKey = "CsolLastKillIcon";
-        private const string LegacyFirstLastIconSettingKey = "CsolFirstLastIcon";
         private const string SpecialVoicePrioritySettingKey = "CsolSpecialVoicePriority";
         private const string LastKillSpecialAudioSettingKey = "CsolLastKillSpecialAudio";
 
@@ -40,9 +39,10 @@ namespace KillConfirmGameBar.Services
                 FirstKillIcon = values.ContainsKey(FirstKillIconSettingKey)
                     ? NormalizeIcon(values[FirstKillIconSettingKey] as string, CsolVoiceSettingsStore.FirstKillIcon)
                     : CsolVoiceSettingsStore.FirstKillIcon,
+                // The old shared icon cannot distinguish a first-kill choice from a last-kill choice.
                 LastKillIcon = values.ContainsKey(LastKillIconSettingKey)
                     ? NormalizeIcon(values[LastKillIconSettingKey] as string, RevengeIcon)
-                    : NormalizeIcon(values[LegacyFirstLastIconSettingKey] as string, RevengeIcon),
+                    : RevengeIcon,
                 SpecialVoicePriority = ReadBoolean(values[SpecialVoicePrioritySettingKey], false),
                 LastKillSpecialAudio = ReadBoolean(values[LastKillSpecialAudioSettingKey], false)
             };

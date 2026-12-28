@@ -93,15 +93,15 @@ namespace KillConfirmGameBar
             PlayAuxiliaryKillMarkIfEnabled(killEvent);
 
             string specialKey = null;
-            if (killEvent.IsFirstKill)
-            {
-                CsolVoiceSettingsValues settings = CsolVoiceSettingsStore.Load();
-                specialKey = settings.FirstKillIcon;
-            }
-            else if (killEvent.IsLastKill)
+            if (killEvent.IsLastKill)
             {
                 CsolVoiceSettingsValues settings = CsolVoiceSettingsStore.Load();
                 specialKey = settings.LastKillIcon;
+            }
+            else if (killEvent.IsFirstKill)
+            {
+                CsolVoiceSettingsValues settings = CsolVoiceSettingsStore.Load();
+                specialKey = settings.FirstKillIcon;
             }
             else if (killEvent.IsAssist)
             {
@@ -259,10 +259,22 @@ namespace KillConfirmGameBar
                 && item.Tag is string tag
                 && TestPresets.TryGetValue(tag, out TestPreset preset))
             {
-                return preset;
+                return ResolveTestPreset(preset, GameStyleService.Current);
             }
 
             return null;
+        }
+
+        // Only previews simulate the fifth kill. Live and delayed events carry their own count.
+        private static TestPreset ResolveTestPreset(TestPreset preset, GameStyleMode style)
+        {
+            if (style != GameStyleMode.Csol || !preset.IsLastKill)
+            {
+                return preset;
+            }
+
+            return new TestPreset(5, isHeadshot: preset.IsHeadshot, isLastKill: true,
+                playMainAnimation: preset.PlayMainAnimation);
         }
 
         private async Task SendTestEventAsync(TestPreset preset)

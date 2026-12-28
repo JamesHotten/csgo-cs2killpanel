@@ -295,6 +295,10 @@ enum DelayedLastKillDecision {
     Wait,
 }
 
+fn should_wait_for_final_frame(delta: u16, decision: DelayedLastKillDecision) -> bool {
+    delta == 0 && decision != DelayedLastKillDecision::Reject
+}
+
 fn classify_delayed_last_kill(
     bomb_state: Option<&BombState>,
     raw_bomb_state: Option<&str>,

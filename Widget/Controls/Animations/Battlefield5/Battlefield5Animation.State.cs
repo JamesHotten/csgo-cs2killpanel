@@ -64,7 +64,21 @@ namespace KillConfirmGameBar.Controls
                 && currentTimeMs - _battlefield5ScrollState.LastIconDisplayTimeMs >= Battlefield5DisplayIntervalMs)
             {
                 Battlefield5ScrollIcon nextIcon = _battlefield5ScrollState.PendingIcons[0];
+                if (nextIcon.WaitingForIcon && currentTimeMs - nextIcon.WaitStartMs < 500)
+                {
+                    return;
+                }
                 _battlefield5ScrollState.PendingIcons.RemoveAt(0);
+                if (nextIcon.Icon == null)
+                {
+                    AddBattlefield5TextEvent(nextIcon, currentTimeMs);
+                    if (nextIcon.WaitingForIcon || !IsBattlefieldTextOnlyEvent(
+                        nextIcon.KillType == BattlefieldKillTypeAssist, nextIcon.EventKind))
+                    {
+                        _battlefield5ScrollState.LastIconDisplayTimeMs = currentTimeMs;
+                    }
+                    continue;
+                }
                 nextIcon.StartTimeMs = currentTimeMs;
                 nextIcon.RingStartTimeMs = nextIcon.KillType == BattlefieldKillTypeHeadshot
                     ? currentTimeMs + Battlefield5RingDelayMs
