@@ -18,7 +18,8 @@ namespace KillConfirmGameBar.Controls
         public void PlayModernWarfare2019CrosshairKill(
             bool isHeadshot,
             int killCount,
-            int moneyReward)
+            int moneyReward,
+            bool isWallshot = false)
         {
             int normalizedKillCount = Math.Max(1, killCount);
             int normalizedReward = Math.Max(0, moneyReward);
@@ -41,7 +42,8 @@ namespace KillConfirmGameBar.Controls
                 drawUpperBanner: false,
                 isHeadshot: isHeadshot,
                 killCount: normalizedKillCount,
-                moneyReward: _modernWarfare2019AccumulatedMoney);
+                moneyReward: _modernWarfare2019AccumulatedMoney,
+                isWallshot: isWallshot);
             EnsureModernWarfare2019MoneyGlowReadyAsync();
         }
 
@@ -159,7 +161,8 @@ namespace KillConfirmGameBar.Controls
             int moneyReward,
             bool isAssist = false,
             bool killMarkOnly = false,
-            string objectiveEventKind = null)
+            string objectiveEventKind = null,
+            bool isWallshot = false)
         {
             _timer.Stop();
             _playbackClock.Stop();
@@ -216,7 +219,8 @@ namespace KillConfirmGameBar.Controls
                         isAssist ? 0 : Math.Max(1, killCount),
                         isAssist,
                         objectiveEventKind,
-                        nowUnixMs);
+                        nowUnixMs,
+                        isWallshot);
                 }
             }
 
@@ -253,7 +257,8 @@ namespace KillConfirmGameBar.Controls
             int killCount,
             bool isAssist,
             string objectiveEventKind,
-            long spawnUnixMs)
+            long spawnUnixMs,
+            bool isWallshot = false)
         {
             if (!string.IsNullOrWhiteSpace(objectiveEventKind))
             {
@@ -270,20 +275,20 @@ namespace KillConfirmGameBar.Controls
 
             if (isHeadshot)
             {
-                AddModernWarfare2019FeedItem("爆头", true, false, spawnUnixMs);
+                AddModernWarfare2019FeedItem(isWallshot ? "穿墙爆头" : "爆头", true, false, spawnUnixMs);
             }
 
             if (killCount >= 2)
             {
                 AddModernWarfare2019FeedItem(
-                    GetModernWarfare2019StreakLabel(killCount),
+                    (isWallshot && !isHeadshot ? "穿墙 · " : string.Empty) + GetModernWarfare2019StreakLabel(killCount),
                     false,
                     false,
                     spawnUnixMs);
             }
             else if (!isHeadshot)
             {
-                AddModernWarfare2019FeedItem("击杀", false, false, spawnUnixMs);
+                AddModernWarfare2019FeedItem(isWallshot ? "穿墙击杀" : "击杀", false, false, spawnUnixMs);
             }
         }
 

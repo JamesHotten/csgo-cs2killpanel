@@ -30,7 +30,7 @@ namespace KillConfirmCompatibility.Controls
 
         // Upper SkillSplash timing (ms) — total sequence 2140ms
         private const double Cod2022SplashDurationMs = 2140.0;
-        private const double Cod2022SplashQueueGapMs = 1920.0;
+        private const double Cod2022SplashQueueGapMs = 800.0;
 
         // Crosshair HitMarker + PointsPopup + ScoreEventLine timing (ms)
         private const double Cod2022HitMarkerMediumDurationMs = 270.0;

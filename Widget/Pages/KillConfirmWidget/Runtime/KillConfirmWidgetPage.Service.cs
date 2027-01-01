@@ -52,9 +52,17 @@ namespace KillConfirmGameBar
             }
         }
 
+        // Restoring Game Bar can create another dispatcher in the same
+        // process before the old view is unloaded. Only the newest widget
+        // may own a long poll; cancellation never touches the old XAML view.
+        private static KillEventClient _activeWidgetClient;
+        private long _openingMs;
+        internal static bool HasWidgetClient =>
+            System.Threading.Volatile.Read(ref _activeWidgetClient) != null;
+
         private void StartKillEventClient()
         {
-            if (_eventClient != null)
+            if (!_isPageActive || _shutdownRequested || _eventClient != null)
             {
                 return;
             }
@@ -64,6 +72,10 @@ namespace KillConfirmGameBar
             _eventClient.ConnectionStateChanged += OnConnectionStateChanged;
             _eventClient.ConnectionFailure += OnServiceConnectionFailure;
             _eventClient.EventsDropped += OnEventsDropped;
+            var previous = System.Threading.Interlocked.Exchange(ref _activeWidgetClient, _eventClient);
+            if (previous == null) _eventClient.OpenedMs = _openingMs;
+            _openingMs = 0;
+            previous?.Dispose();
             _eventClient.Start();
         }
 

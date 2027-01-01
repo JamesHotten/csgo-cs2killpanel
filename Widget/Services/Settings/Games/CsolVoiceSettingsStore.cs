@@ -7,7 +7,7 @@ namespace KillConfirmGameBar.Services
     {
         public string FirstKillIcon { get; set; } = "firstkill";
 
-        public string LastKillIcon { get; set; } = "revenge";
+        public string LastKillIcon { get; set; } = CsolVoiceSettingsStore.LastKillIcon;
 
         /// <summary>true = special voice (headshot/knife) beats the streak voice.</summary>
         public bool SpecialVoicePriority { get; set; }
@@ -20,9 +20,12 @@ namespace KillConfirmGameBar.Services
     {
         public const string RevengeIcon = "revenge";
         public const string FirstKillIcon = "firstkill";
+        public const string LastKillIcon = "lastkill";
 
         private const string FirstKillIconSettingKey = "CsolFirstKillIcon";
-        private const string LastKillIconSettingKey = "CsolLastKillIcon";
+        // Pre-LAST KILL versions could only save firstkill or revenge. Leave those
+        // keys intact for rollback, and remember all subsequent choices independently.
+        private const string LastKillIconSettingKey = "CsolLastKillIconV2";
         private const string SpecialVoicePrioritySettingKey = "CsolSpecialVoicePriority";
         private const string LastKillSpecialAudioSettingKey = "CsolLastKillSpecialAudio";
 
@@ -39,10 +42,9 @@ namespace KillConfirmGameBar.Services
                 FirstKillIcon = values.ContainsKey(FirstKillIconSettingKey)
                     ? NormalizeIcon(values[FirstKillIconSettingKey] as string, CsolVoiceSettingsStore.FirstKillIcon)
                     : CsolVoiceSettingsStore.FirstKillIcon,
-                // The old shared icon cannot distinguish a first-kill choice from a last-kill choice.
                 LastKillIcon = values.ContainsKey(LastKillIconSettingKey)
-                    ? NormalizeIcon(values[LastKillIconSettingKey] as string, RevengeIcon)
-                    : RevengeIcon,
+                    ? NormalizeIcon(values[LastKillIconSettingKey] as string, CsolVoiceSettingsStore.LastKillIcon)
+                    : CsolVoiceSettingsStore.LastKillIcon,
                 SpecialVoicePriority = ReadBoolean(values[SpecialVoicePrioritySettingKey], false),
                 LastKillSpecialAudio = ReadBoolean(values[LastKillSpecialAudioSettingKey], false)
             };
@@ -57,7 +59,7 @@ namespace KillConfirmGameBar.Services
 
             var values = ApplicationData.Current.LocalSettings.Values;
             values[FirstKillIconSettingKey] = NormalizeIcon(settings.FirstKillIcon, FirstKillIcon);
-            values[LastKillIconSettingKey] = NormalizeIcon(settings.LastKillIcon, RevengeIcon);
+            values[LastKillIconSettingKey] = NormalizeIcon(settings.LastKillIcon, LastKillIcon);
             values[SpecialVoicePrioritySettingKey] = settings.SpecialVoicePriority;
             values[LastKillSpecialAudioSettingKey] = settings.LastKillSpecialAudio;
         }

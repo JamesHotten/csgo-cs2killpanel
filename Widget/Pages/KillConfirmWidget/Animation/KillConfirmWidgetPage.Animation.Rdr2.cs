@@ -14,7 +14,7 @@ namespace KillConfirmGameBar
             string eventKind = LolEventAdapter.IsLolObjectiveLabel(killEvent.WeaponName)
                 ? killEvent.WeaponName
                 : (killEvent.EventKind ?? killEvent.AnimationKey);
-            string targetName = GetKillTargetDisplayName(killEvent);
+            string targetName = GetWallshotTargetLabel(killEvent);
 
             if (visibility.CrosshairEnabled)
             {

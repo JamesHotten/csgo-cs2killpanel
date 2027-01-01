@@ -46,7 +46,7 @@ namespace KillConfirmGameBar
             {
                 await Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, async () =>
                 {
-                    if (!_isPageActive)
+                    if (!_isPageActive || mode != GameStyleService.Current)
                     {
                         return;
                     }
@@ -54,6 +54,8 @@ namespace KillConfirmGameBar
                     try
                     {
                         _animationPreloadToken++;
+                        _wallshotFade?.Stop();
+                        _teamBonusFade?.Stop();
                         LowerFeedbackAnimation?.ReleaseAnimationResourcesForPackChange();
                         LowerBadgeAnimation?.ReleaseAnimationResourcesForPackChange();
                         CrosshairFeedbackAnimation?.ReleaseAnimationResourcesForPackChange();
@@ -71,7 +73,9 @@ namespace KillConfirmGameBar
                         LoadAnimationPlacementSettings();
                         ApplyGameStyleUi();
                         await ReloadAudioVolumeForCurrentGameAsync();
+                        if (!_isPageActive || mode != GameStyleService.Current) return;
                         await InitializePackSelectorsAsync();
+                        if (!_isPageActive || mode != GameStyleService.Current) return;
                         await SyncSelectedVoicePackAsync();
                         await SyncCrossfireGameplaySettingsAsync();
                         await SyncCsolGameplaySettingsAsync();
@@ -99,6 +103,10 @@ if (_isPageActive)
 
         private void OnKillReceived(object sender, KillEvent e)
         {
+            if (!_isPageActive || _shutdownRequested || !ReferenceEquals(sender, _eventClient))
+            {
+                return;
+            }
             HandleKillEvent(e);
         }
 

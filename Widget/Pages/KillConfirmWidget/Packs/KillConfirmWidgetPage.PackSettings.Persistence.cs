@@ -53,7 +53,7 @@ namespace KillConfirmGameBar
             GameStyleMode style,
             string value)
         {
-            if (string.IsNullOrWhiteSpace(value))
+            if (!IsPackSettingValidForStyle(value, style))
             {
                 return;
             }

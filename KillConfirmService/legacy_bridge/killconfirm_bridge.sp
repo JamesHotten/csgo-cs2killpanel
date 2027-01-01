@@ -8,14 +8,31 @@ public Plugin myinfo =
     name = "KillConfirm Legacy Bridge",
     author = "KillConfirmGameBar",
     description = "Exposes Legacy death and bot-control events to the local overlay service",
-    version = "0.3.0",
+    version = "0.6.0",
     url = ""
 };
 
 char g_LogPath[PLATFORM_MAX_PATH];
-int g_ControlledBotUserId[MAXPLAYERS + 1];
-int g_ControlledKillCount[MAXPLAYERS + 1];
+// A takeover belongs to a specific user, not a reusable client slot. The
+// controlled counter is per takeover, independent of the KC4/GSI ordinal.
+enum struct ControlState
+{
+    int ownerUid;
+    int ownerSerial;
+    int team;
+    int botUid;
+    int kills;
+    bool dead;
+    float heUntil;
+    float fireUntil;
+    char botName[MAX_NAME_LENGTH];
+    char botAuth[64];
+}
+ControlState g_Control[MAXPLAYERS + 1];
 int g_TargetCount[MAXPLAYERS + 1];
+// Unlike KC4 counts, this includes every enemy kill by the controller
+// across their own life and all takeovers since an observed round_start.
+int g_RoundOrdinal[MAXPLAYERS + 1];
 bool g_HaveRoundStart;
 
 public void OnPluginStart()
@@ -23,8 +40,123 @@ public void OnPluginStart()
     BuildPath(Path_SM, g_LogPath, sizeof(g_LogPath), "logs/killconfirm_bridge.log");
     HookEvent("player_death", Event_PlayerDeath, EventHookMode_Post);
     HookEventEx("bot_takeover", Event_BotTakeover, EventHookMode_Post);
+    HookEvent("player_spawn", Event_PlayerSpawn, EventHookMode_Post);
+    if (!HookEventEx("grenade_thrown", Event_GrenadeThrown, EventHookMode_Post))
+        HookEventEx("weapon_fire", Event_GrenadeThrown, EventHookMode_Post);
     HookEvent("round_start", Event_RoundStart, EventHookMode_PostNoCopy);
-    WriteBridgeLine("READY|version=0.3.0");
+    HookEvent("bomb_planted", Event_Objective, EventHookMode_Post);
+    HookEvent("bomb_defused", Event_Objective, EventHookMode_Post);
+    HookEvent("player_team", Event_PlayerTeam, EventHookMode_Post);
+    WriteBridgeLine("READY|version=0.6.0");
+}
+
+public void Event_PlayerSpawn(Event event, const char[] name, bool dontBroadcast)
+{
+    int client = GetClientOfUserId(event.GetInt("userid"));
+    if (client > 0 && g_Control[client].dead) ClearControlState(client);
+}
+
+bool HasControl(int client)
+{
+    return IsUsableClient(client) && g_Control[client].botUid > 0
+        && g_Control[client].ownerUid == GetClientUserId(client)
+        && g_Control[client].ownerSerial == GetClientSerial(client)
+        && g_Control[client].team == GetClientTeam(client);
+}
+
+bool IsHE(const char[] weapon)
+{
+    return StrEqual(weapon, "hegrenade", false) || StrEqual(weapon, "frag_grenade", false);
+}
+
+bool IsFire(const char[] weapon)
+{
+    return StrEqual(weapon, "inferno", false) || StrEqual(weapon, "molotov", false)
+        || StrEqual(weapon, "incgrenade", false) || StrEqual(weapon, "firebomb", false);
+}
+
+public void Event_GrenadeThrown(Event event, const char[] name, bool dontBroadcast)
+{
+    int client = GetClientOfUserId(event.GetInt("userid"));
+    if (!HasControl(client) || g_Control[client].dead) return;
+    char weapon[64];
+    event.GetString("weapon", weapon, sizeof(weapon));
+    int offset = StrContains(weapon, "weapon_", false) == 0 ? 7 : 0;
+    // Only retain a throw witnessed during this life. Do not refresh the
+    // deadline on damage or death: one fire can kill several players.
+    if (IsHE(weapon[offset])) g_Control[client].heUntil = GetGameTime() + 4.0;
+    else if (IsFire(weapon[offset])) g_Control[client].fireUntil = GetGameTime() + 12.0;
+}
+
+bool MatchesDelayedThrow(int attacker, const char[] weapon)
+{
+    if (IsPlayerAlive(attacker)) return false;
+    int offset = StrContains(weapon, "weapon_", false) == 0 ? 7 : 0;
+    float now = GetGameTime();
+    return (IsHE(weapon[offset]) && now < g_Control[attacker].heUntil)
+        || (IsFire(weapon[offset]) && now < g_Control[attacker].fireUntil);
+}
+
+public void Event_PlayerTeam(Event event, const char[] name, bool dontBroadcast)
+{
+    int client = GetClientOfUserId(event.GetInt("userid"));
+    if (client > 0)
+    {
+        g_TargetCount[client] = 0;
+        g_RoundOrdinal[client] = 0;
+        ClearControlState(client);
+    }
+}
+
+bool UniqueTeamName(int client, const char[] actor)
+{
+    if (!IsUsableClient(client) || !actor[0] || StrEqual(actor, "none")) return false;
+    char other[MAX_NAME_LENGTH];
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (!IsUsableClient(i) || GetClientTeam(i) != GetClientTeam(client)) continue;
+        GetClientName(i, other, sizeof(other));
+        Sanitize(other, sizeof(other));
+        if (StrEqual(actor, other) != (client == i)) return false;
+    }
+    return true;
+}
+
+// Positional fields are sanitised; unknown Steam IDs on LAN/Mod servers
+// require a unique current name and matching team on the receiving side.
+void WriteEvidence(int client, const char[] kind, const char[] weapon, int hs, const char[] victim, int penetrated = 0)
+{
+    char actor[MAX_NAME_LENGTH], auth[64], line[640];
+    DescribeClient(client, actor, sizeof(actor), auth, sizeof(auth));
+    Sanitize(actor, sizeof(actor));
+    if (StrEqual(auth, "unknown") || StrEqual(auth, "BOT") || StrEqual(auth, "0"))
+    {
+        if (!UniqueTeamName(client, actor)) return;
+    }
+    FormatEx(line, sizeof(line), "KC4|%s|%s|%d|%s|%d|%s|%d|%s|%d|%d",
+        kind, auth, GetClientTeam(client), actor, g_TargetCount[client], weapon, hs,
+        victim, HasControl(client) && !g_Control[client].dead, GetGameTickCount());
+    WriteDeathEvidence(line, penetrated);
+}
+
+// Keep KC4 and DEATH on one line per kill. Ordinary kills and objectives keep
+// the exact 0.4 layout. The optional value is an object count, not a flag.
+void WriteDeathEvidence(const char[] line, int penetrated)
+{
+    if (penetrated > 0)
+        LogToFileEx(g_LogPath, "%s|penetrated=%d", line, penetrated);
+    else
+        WriteBridgeLine(line);
+}
+
+public void Event_Objective(Event event, const char[] name, bool dontBroadcast)
+{
+    int client = GetClientOfUserId(event.GetInt("userid"));
+    if (!IsUsableClient(client)) return;
+    if (StrEqual(name, "bomb_planted"))
+        WriteEvidence(client, "bomb_plant", "", 0, "");
+    else
+        WriteEvidence(client, "bomb_defuse", "", 0, "");
 }
 
 public void OnMapStart()
@@ -36,6 +168,7 @@ public void OnMapStart()
 public void OnClientDisconnect(int client)
 {
     g_TargetCount[client] = 0;
+    g_RoundOrdinal[client] = 0;
     ClearControlState(client);
 }
 
@@ -52,56 +185,66 @@ public void Event_PlayerDeath(Event event, const char[] name, bool dontBroadcast
     int victimUserId = event.GetInt("userid");
     int attacker = GetClientOfUserId(attackerUserId);
     int victim = GetClientOfUserId(victimUserId);
-    bool controlled = IsUsableClient(attacker) && g_ControlledBotUserId[attacker] != 0;
-    bool victimWasController = victim > 0 && victim <= MaxClients && g_ControlledBotUserId[victim] != 0;
+    // A suicide ends control too, but is never itself a kill. Only a live
+    // throw may survive this edge; a later spawn or round resets both timers.
+    if (HasControl(victim))
+    {
+        float now = GetGameTime();
+        if (now < g_Control[victim].heUntil || now < g_Control[victim].fireUntil)
+            g_Control[victim].dead = true;
+        else
+            ClearControlState(victim);
+    }
+    if (!IsUsableClient(attacker) || !IsUsableClient(victim) || attacker == victim
+        || GetClientTeam(attacker) < 2 || GetClientTeam(victim) < 2
+        || GetClientTeam(attacker) == GetClientTeam(victim)) return;
+    char actualWeapon[64];
+    event.GetString("weapon", actualWeapon, sizeof(actualWeapon));
+    Sanitize(actualWeapon, sizeof(actualWeapon));
+    if (!actualWeapon[0] || StrEqual(actualWeapon, "world") || StrEqual(actualWeapon, "worldspawn")) return;
+    int penetrated = event.GetInt("penetrated", 0);
+    if (g_HaveRoundStart) g_RoundOrdinal[attacker]++;
 
-    if (!controlled)
+    if (!HasControl(attacker) || (g_Control[attacker].dead && !MatchesDelayedThrow(attacker, actualWeapon)))
     {
         // Metadata only. The overlay still requires a matching GSI kill.
-        if (g_HaveRoundStart && IsUsableClient(attacker) && IsUsableClient(victim)
-            && GetClientTeam(attacker) >= 2 && GetClientTeam(victim) >= 2
-            && GetClientTeam(attacker) != GetClientTeam(victim))
+        if (g_HaveRoundStart)
         {
             g_TargetCount[attacker]++;
-            char steam[64], target[MAX_NAME_LENGTH], hint[384];
-            if (GetClientAuthId(attacker, AuthId_SteamID64, steam, sizeof(steam), false)
-                && GetClientName(victim, target, sizeof(target)))
+            char target[MAX_NAME_LENGTH];
+            if (GetClientName(victim, target, sizeof(target)))
             {
                 Sanitize(target, sizeof(target));
-                FormatEx(hint, sizeof(hint), "TARGET|%s|%d|%d|%d|%s",
-                    steam, GetClientTeam(attacker), g_TargetCount[attacker], event.GetBool("headshot"), target);
-                WriteBridgeLine(hint);
+                WriteEvidence(attacker, "kill", actualWeapon, event.GetBool("headshot"), target, penetrated);
             }
-        }
-        if (victimWasController)
-        {
-            ClearControlState(victim);
         }
         return;
     }
 
-    g_ControlledKillCount[attacker]++;
+    g_Control[attacker].kills++;
 
     char attackerName[MAX_NAME_LENGTH], attackerAuth[64];
     char victimName[MAX_NAME_LENGTH], victimAuth[64];
-    char weapon[64];
     DescribeClient(attacker, attackerName, sizeof(attackerName), attackerAuth, sizeof(attackerAuth));
     DescribeClient(victim, victimName, sizeof(victimName), victimAuth, sizeof(victimAuth));
-    event.GetString("weapon", weapon, sizeof(weapon));
     Sanitize(attackerName, sizeof(attackerName));
     Sanitize(victimName, sizeof(victimName));
-    Sanitize(weapon, sizeof(weapon));
 
     int attackerTeam = GetClientTeam(attacker);
     int enemiesAliveAfter = CountEnemiesAliveAfter(attackerTeam, victim);
 
-    char line[896];
+    // Some bot mods supply realistic Steam IDs. Keep the bot identity
+    // separate; it is not proof that the controller owns that account.
+    int bot = GetClientOfUserId(g_Control[attacker].botUid);
+    bool botUnique = IsUsableClient(bot) && bot != attacker && GetClientTeam(bot) == attackerTeam
+        && UniqueTeamName(bot, g_Control[attacker].botName);
+    char line[1280];
     FormatEx(
         line,
         sizeof(line),
-        "DEATH|controlled=1|controlled_bot_uid=%d|controlled_count=%d|enemies_alive_after=%d|attacker_uid=%d|attacker_client=%d|attacker_auth=%s|attacker_name=%s|attacker_bot=%d|victim_uid=%d|victim_client=%d|victim_auth=%s|victim_name=%s|weapon=%s|headshot=%d|attacker_team=%d",
-        g_ControlledBotUserId[attacker],
-        g_ControlledKillCount[attacker],
+        "DEATH|controlled=1|controlled_bot_uid=%d|controlled_count=%d|enemies_alive_after=%d|attacker_uid=%d|attacker_client=%d|attacker_auth=%s|attacker_name=%s|attacker_bot=%d|victim_uid=%d|victim_client=%d|victim_auth=%s|victim_name=%s|weapon=%s|headshot=%d|attacker_team=%d|posthumous=%d|tick=%d|controlled_bot_auth=%s|controlled_bot_name=%s|attacker_unique=%d|bot_unique=%d|round_ordinal=%d",
+        g_Control[attacker].botUid,
+        g_Control[attacker].kills,
         enemiesAliveAfter,
         attackerUserId,
         attacker,
@@ -112,16 +255,18 @@ public void Event_PlayerDeath(Event event, const char[] name, bool dontBroadcast
         victim,
         victimAuth,
         victimName,
-        weapon,
+        actualWeapon,
         event.GetBool("headshot"),
-        attackerTeam
+        attackerTeam,
+        g_Control[attacker].dead,
+        GetGameTickCount(),
+        g_Control[attacker].botAuth,
+        g_Control[attacker].botName,
+        UniqueTeamName(attacker, attackerName),
+        botUnique,
+        g_HaveRoundStart ? g_RoundOrdinal[attacker] : 0
     );
-    WriteBridgeLine(line);
-
-    if (victimWasController)
-    {
-        ClearControlState(victim);
-    }
+    WriteDeathEvidence(line, penetrated);
 }
 
 public void Event_BotTakeover(Event event, const char[] name, bool dontBroadcast)
@@ -131,8 +276,14 @@ public void Event_BotTakeover(Event event, const char[] name, bool dontBroadcast
     int botUserId = event.GetInt("botid");
     if (IsUsableClient(player))
     {
-        g_ControlledBotUserId[player] = botUserId;
-        g_ControlledKillCount[player] = 0;
+        ClearControlState(player);
+        g_Control[player].ownerUid = playerUserId;
+        g_Control[player].ownerSerial = GetClientSerial(player);
+        g_Control[player].team = GetClientTeam(player);
+        g_Control[player].botUid = botUserId;
+        DescribeClient(GetClientOfUserId(botUserId), g_Control[player].botName, MAX_NAME_LENGTH,
+            g_Control[player].botAuth, 64);
+        Sanitize(g_Control[player].botName, MAX_NAME_LENGTH);
     }
     WriteControlEvent("BOT_TAKEOVER", playerUserId, botUserId, event.GetInt("index"));
 }
@@ -160,6 +311,7 @@ void ClearAllControlState()
 {
     for (int client = 1; client <= MaxClients; client++)
     {
+        g_RoundOrdinal[client] = 0;
         ClearControlState(client);
     }
 }
@@ -170,8 +322,8 @@ void ClearControlState(int client)
     {
         return;
     }
-    g_ControlledBotUserId[client] = 0;
-    g_ControlledKillCount[client] = 0;
+    ControlState reset;
+    g_Control[client] = reset;
 }
 
 void WriteControlEvent(const char[] kind, int playerUserId, int botUserId, int index)

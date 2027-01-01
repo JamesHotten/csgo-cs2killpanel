@@ -36,7 +36,8 @@ namespace KillConfirmGameBar
                     killEvent.MoneyReward,
                     eventKind,
                     0,
-                    killEvent.IsFromLol);
+                    killEvent.IsFromLol,
+                    IsWallshotKill(killEvent));
             }
 
             if (visibility.UpperEnabled)
@@ -76,7 +77,8 @@ namespace KillConfirmGameBar
                     targetName,
                     killEvent.WeaponName,
                     eventKind,
-                    killEvent.IsFromLol);
+                    killEvent.IsFromLol,
+                    IsWallshotKill(killEvent));
             }
         }
     }

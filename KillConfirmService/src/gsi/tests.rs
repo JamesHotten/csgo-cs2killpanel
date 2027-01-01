@@ -127,6 +127,7 @@ mod tests {
             confirmation_frames_remaining: 3,
             kill_count: 2,
             is_headshot: false,
+            is_wallshot: false,
             is_knife_kill: false,
             is_grenade_kill: false,
             weapon_badge_key: Some("assault".to_string()),
@@ -471,7 +472,7 @@ mod tests {
     }
 
     #[test]
-    fn detect_thrown_grenade_detects_he_and_molotov_but_ignores_flash() {
+    fn detect_thrown_grenade_detects_he_molotov_and_flash() {
         let now = Instant::now();
 
         // 1. HE Grenade thrown (consumed from inventory)
@@ -493,11 +494,11 @@ mod tests {
         assert_eq!(tracker_molo.weapon_name, "molotov");
         assert!(tracker_molo.is_fire);
 
-        // 3. Flashbang thrown (should be ignored)
+        // 3. A flashbang can kill on impact.
         let mut prev_flash = HashMap::new();
         prev_flash.insert("weapon_0".to_string(), (WeaponName::FlashbangGrenade, 1));
         let curr_flash = HashMap::new();
-        assert!(detect_thrown_grenade(&prev_flash, &curr_flash, now).is_none());
+        assert_eq!(detect_thrown_grenade(&prev_flash, &curr_flash, now).unwrap().weapon_name, "flashbang");
     }
 
     #[test]

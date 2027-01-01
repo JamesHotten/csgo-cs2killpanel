@@ -15,6 +15,10 @@ panic = 'abort'
 incremental = false
 rpath = false
 
+[dev-dependencies]
+# Advance the timer queue together with recorded GSI time in offline tests only.
+tokio = { version = "1.49.0", features = ["test-util"] }
+
 [dependencies]
 anyhow = "1.0.102"
 axum = "0.8.7"

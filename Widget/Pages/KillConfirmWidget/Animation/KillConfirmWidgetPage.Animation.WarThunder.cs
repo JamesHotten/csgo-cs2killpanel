@@ -12,7 +12,7 @@ namespace KillConfirmGameBar
                 return;
             }
 
-            string targetName = GetKillTargetDisplayName(killEvent);
+            string targetName = GetWallshotTargetLabel(killEvent);
             KillConfirmAnimation.WarThunderCombatDispatchPayload payload =
                 KillConfirmAnimation.CreateWarThunderPayload(killEvent, targetName);
 

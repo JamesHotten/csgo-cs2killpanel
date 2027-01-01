@@ -125,7 +125,9 @@ Legacy controlled-bot kills require:
 KillConfirmService\legacy_bridge\killconfirm_bridge.smx
 ```
 
-Install it into the Legacy client or server SourceMod `plugins` directory. The bridge triggers effects only after a bot takeover. Ordinary player and observed-player kills still use GSI. Bridge 0.3.0 also logs victim metadata for ordinary kills without triggering additional effects. Older bridges still work without this metadata.
+Install it into the Legacy server's SourceMod `plugins` directory (or the client hosting a local SourceMod game). Bridge 0.6.0 forwards controlled-bot kills and completed C4 actions. It tracks throws during a takeover so HE and fire kills can still be attributed after death. The service checks the active player and team and distinguishes mirrored records from different victims on the same tick. Ordinary kills still require a matching GSI increment. Older 0.3–0.5 logs remain supported. No client mod is needed to connect to a dedicated server whose logs the service can read.
+
+Wallshot feedback requires explicit penetration evidence from a CS2 local server kill log or Legacy Bridge 0.5.0 or later. Pure GSI and demo playback do not infer it. It is a modifier on a single kill, not an additional kill, reward or sound. Crossfire advanced effects has the global switch, CF icon priority and the extra tag for Valorant/CSOL. Use the two wallbang test presets to preview the visuals independently of the server.
 
 Kill labels prefer a victim name from a matching CS2 local or Legacy bridge log entry. Otherwise, consecutive GSI rosters can identify a single enemy death for a single kill. Uncertain labels retain the opposing team name. Effects do not wait for logs or require access to remote server logs.
 
@@ -149,16 +151,17 @@ cargo test
 cd ..
 ```
 
-Build a signed test-certificate MSIX Bundle without installing it:
+Build a signed MSIX Bundle without installing it. Use your own code-signing certificate matching the manifest publisher in CurrentUser/My. Never use the retired test key from repository history. For an unsigned build check only, replace `@signing` with `-DisableSigning` in the first command.
 
 ```powershell
-.\Build-DevPackage.ps1 -Configuration Release
+$signing = @{ CertificateCerPath = 'C:\Signing\public.cer'; CertificateThumbprint = 'YOUR_CERT_THUMBPRINT' }
+.\Build-DevPackage.ps1 -Configuration Release @signing
 ```
 
 Create the one-click `.exe` installers (new-user package with prerequisites and update package without prerequisites):
 
 ```powershell
-.\Build-ReleaseInstaller.ps1 -Configuration Release
+.\Build-ReleaseInstaller.ps1 -Configuration Release @signing
 ```
 
 The first release build downloads the versioned FFmpeg n9 LGPL archive and verifies it against the publisher's SHA-256 manifest. The resulting installer contains FFmpeg and does not need to download it on the user's computer. Neither command installs or replaces the currently registered Game Bar package unless `Build-DevPackage.ps1` is explicitly given `-Install`.

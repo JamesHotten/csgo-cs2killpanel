@@ -138,6 +138,11 @@ namespace KillConfirmGameBar.Controls
                         Color.FromArgb(alphaByte, 212, 184, 0),
                         textFormat);
                 }
+                if (item.FirstTextDraw != null)
+                {
+                    SpriteCanvas.AfterNextDraw += item.FirstTextDraw;
+                    item.FirstTextDraw = null;
+                }
             }
         }
 

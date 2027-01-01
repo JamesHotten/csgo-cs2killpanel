@@ -50,10 +50,12 @@ namespace KillConfirmGameBar
                 string eventChannel = KillEventChannels.Combat,
                 string eventKind = null,
                 string weaponName = null,
-                int? moneyReward = null)
+                int? moneyReward = null,
+                bool isWallshot = false)
             {
                 KillCount = killCount;
                 IsHeadshot = isHeadshot;
+                IsWallshot = isWallshot;
                 IsKnifeKill = isKnifeKill;
                 IsGrenadeKill = isGrenadeKill;
                 IsAssist = isAssist;
@@ -69,6 +71,7 @@ namespace KillConfirmGameBar
 
             public int KillCount { get; }
             public bool IsHeadshot { get; }
+            public bool IsWallshot { get; }
             public bool IsKnifeKill { get; }
             public bool IsGrenadeKill { get; }
             public bool IsAssist { get; }
@@ -88,6 +91,7 @@ namespace KillConfirmGameBar
                     EventChannel = EventChannel,
                     KillCount = KillCount,
                     IsHeadshot = IsHeadshot,
+                    IsWallshot = IsWallshot && WallshotSettingsStore.Enabled,
                     IsKnifeKill = IsKnifeKill,
                     IsGrenadeKill = IsGrenadeKill,
                     IsAssist = IsAssist,

@@ -10,7 +10,7 @@ $core = Join-Path $root 'Widget/Controls/Animations/Core'
 $assets = Get-Content -Raw "$core/KillConfirmAnimation.Assets.cs"
 $preload = Get-Content -Raw "$core/KillConfirmAnimation.Preloading.cs"
 $overlays = Get-Content -Raw "$core/KillConfirmAnimation.AssetOverlays.cs"
-$methods = @('LoadCodeKillAssetAsync','GetCodeKillCacheKey') | ForEach-Object { Method $assets $_ }
+$methods = @('LoadCodeKillAssetAsync','GetCodeKillCacheKey','ResolveCodeBadge') | ForEach-Object { Method $assets $_ }
 $methods += Method $preload 'GetCodeKillPreloadRequests'
 $methods += Method $overlays 'SupportsWeaponBadgeForAsset'
 $methods += Method $overlays 'NormalizeWeaponBadgeKey'
@@ -66,6 +66,10 @@ public class PreloadProbe {
   }
   _mainAnimationStyle=1;Check(GetCodeKillPreloadRequests().Count==55,"Style 1 badge restrictions");
   _weaponBadgeMode=0;Check(GetCodeKillPreloadRequests().Count==25,"Badges disabled");
+  var baseMark=await p.LoadCodeKillAssetAsync("multi4","");
+  int disabledReads=badgeLoads;
+  Check(ReferenceEquals(baseMark.Asset,(await p.LoadCodeKillAssetAsync("multi4","assault")).Asset)
+      && badgeLoads==disabledReads,"Disabled weapon badge missed the preloaded plain mark");
  }
 '@
 $source += ($methods -join "`n") + "`n}"
@@ -75,15 +79,45 @@ $supported = [regex]::Matches((Method $assets 'TryGetCodeKillFiles'),'case "([^"
 Write-Host 'PASS: all supported events covered; 150 style 2 combinations; 25 main decodes; zero additional loads on warm replay; setting/capability cache separation; style 1 and badges disabled.'
 
 # Exercise the production playback method with an occupied preload gate.
-$playback = Method (Get-Content -Raw "$core/KillConfirmAnimation.Playback.cs") 'PlayInternal'
+$playFile = Get-Content -Raw "$core/KillConfirmAnimation.Playback.cs"
+$playback = $playFile.Substring($playFile.IndexOf('private KillEvent _pendingCodeDraw;'))
+$playback = $playback.Substring(0,$playback.IndexOf('private async Task ShowLoadingProgressIfStillLoadingAsync'))
+$draw = Method (Get-Content -Raw "$core/KillConfirmAnimation.Render.cs") 'DrawCodeFrame'
+$motion = Get-Content -Raw "$core/CrossfireStyle2Motion.cs"
 $playbackSource = @'
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using KillConfirmGameBar.Controls;
 #pragma warning disable 0414
 public class PlaybackProbe {
  class Metadata { public int FrameWidth=256,FrameHeight=256; }
- class AnimationAsset { public Metadata Metadata=new Metadata(); public object CodeAsset=new object(),ValorantAsset=null,BattlefieldAsset=null,CsolAsset=null; }
+ class Code { public string Action="multi4"; }
+ class AnimationAsset { public Metadata Metadata=new Metadata(); public Code CodeAsset=new Code(); public object ValorantAsset=null,BattlefieldAsset=null,CsolAsset=null; }
+ class DrawSurface { public Action AfterNextDraw { get; set; } }
+ readonly DrawSurface SpriteCanvas=new DrawSurface();
+ public class KillEvent {
+  public List<string> stages=new List<string>();
+  public TaskCompletionSource<bool> skipped=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+ }
+ static class R17WidgetTrace {
+  public static void Record(string stage, KillEvent value) {
+   value.stages.Add(stage);
+   if(stage.StartsWith("cf_skip")) value.skipped.TrySetResult(true);
+  }
+ }
+ class Clock {
+  public long ElapsedMilliseconds;
+  public TimeSpan Elapsed=>TimeSpan.FromMilliseconds(ElapsedMilliseconds);
+  public bool IsRunning;
+  public void Restart(){IsRunning=true;ElapsedMilliseconds=0;}
+ }
+ class CanvasDrawingSession {}
+ double lastSample;
+ void DrawCrossfireStyle2(CanvasDrawingSession session,double ms){lastSample=ms;}
+ void DrawCode2KillFrame(CanvasDrawingSession session,int frame){lastSample=frame;}
  class Timer { public TimeSpan Interval; public void Start() {} public void Stop() {} }
  enum Visibility {Visible,Collapsed}
  Visibility VisibilityState;
@@ -91,8 +125,8 @@ public class PlaybackProbe {
  bool _customSequencePlaying=false,_contentSizedViewport=false,_isBattlefield1CompactLayoutActive=false;
  int _resourceGeneration=0,_playToken=0,_currentFrame=0,_mainAnimationStyle=2,_targetPlaybackFps=60;
  const int FrameSequenceFps=60;
- Metadata _currentMetadata=null; object _currentCodeAsset=null,_currentValorantAsset=null,_currentBattlefieldAsset=null,_currentCsolAsset=null;
- Timer _timer=new Timer(); System.Diagnostics.Stopwatch _playbackClock=new System.Diagnostics.Stopwatch();
+ Metadata _currentMetadata=null; Code _currentCodeAsset=null; object _currentValorantAsset=null,_currentBattlefieldAsset=null,_currentCsolAsset=null;
+ Timer _timer=new Timer(); Clock _playbackClock=new Clock();
  SemaphoreSlim PreloadGate=new SemaphoreSlim(0,1);
  int frames,loaders,loading;
  TaskCompletionSource<bool> shown=new TaskCompletionSource<bool>();
@@ -112,15 +146,58 @@ public class PlaybackProbe {
   if(cold.frames!=0||cold.loaders!=0||cold.loading!=0)throw new Exception("Cold playback bypassed serialization or displayed Loading");
   cold.PreloadGate.Release();
   if(await Task.WhenAny(cold.shown.Task,Task.Delay(2000))!=cold.shown.Task||cold.loaders!=1||cold.loading!=0)throw new Exception("Cold playback did not resume after preload");
+  foreach(int style in new[]{1,2}) {
+   var rapid=new PlaybackProbe{_mainAnimationStyle=style};
+   var third=new KillEvent();var fourth=new KillEvent();
+   rapid.PlayInternal(null,false,new AnimationAsset(),third);
+   rapid.DrawCodeFrame(null);
+   if(rapid.lastSample!=0 || (style==2 && third.stages.Count!=1)) throw new Exception("Normal timeline or zero-scale trace");
+   rapid._playbackClock.ElapsedMilliseconds=212;
+   rapid._currentFrame=12;
+   rapid.DrawCodeFrame(null);
+   rapid.PlayInternal(null,false,new AnimationAsset(),fourth);
+   rapid.DrawCodeFrame(null);
+   if(rapid.lastSample!=(style==2?75:5) || rapid.frames!=2) throw new Exception("212 ms CF follow-up did not show its readable frame immediately");
+   rapid._playbackClock.ElapsedMilliseconds=500;
+   rapid._currentFrame=30;
+   rapid.DrawCodeFrame(null);
+   if(rapid.lastSample!=(style==2?500:30) || !fourth.stages.SequenceEqual(new[]{"cf_start_main","cf_draw_main"})
+        || !third.stages.SequenceEqual(fourth.stages))throw new Exception("Duplicate or missing draw trace, or timeline changed");
+   var delayed=new KillEvent();
+   rapid.PlayInternal(null,false,new AnimationAsset{CodeAsset=new Code{Action="lastkill"}},delayed);
+   rapid._playbackClock.ElapsedMilliseconds=790;
+   rapid.DrawCodeFrame(null);
+   if(rapid.lastSample!=(style==2?75:5) || !delayed.stages.SequenceEqual(new[]{"cf_start_badge","cf_draw_badge"}))
+       throw new Exception("Delayed first Win2D draw lost the finisher badge");
+  }
+  foreach(bool inFlight in new[]{false,true}) {
+   var run=new PlaybackProbe();
+   var old=new KillEvent();var current=new KillEvent();
+   var load=new TaskCompletionSource<AnimationAsset>();
+   if(inFlight) run.PreloadGate.Release();
+   run.PlayInternal(p=>{run.loaders++;return load.Task;},false,null,old);
+   run.PlayInternal(null,false,new AnimationAsset(),current);
+   if(inFlight) load.SetException(new Exception("older asset failed"));
+   else run.PreloadGate.Release();
+   if(await Task.WhenAny(old.skipped.Task,Task.Delay(2000))!=old.skipped.Task)
+       throw new Exception("Stale CF load did not finish");
+   run._playbackClock.ElapsedMilliseconds=100;
+   run.DrawCodeFrame(null);
+   if(run.VisibilityState!=Visibility.Visible || run.frames!=1 || run.loaders!=(inFlight?1:0)
+       || !old.stages.SequenceEqual(new[]{inFlight?"cf_skip_stale_error":"cf_skip_wait"})
+       || !current.stages.SequenceEqual(new[]{"cf_start_main","cf_draw_main"}))
+       throw new Exception("Stale load hid or replayed a newer mark");
+  }
  }
 '@
 $resets = [regex]::Matches($playback,'\b(Reset\w+)\(\);') | ForEach-Object { "void $($_.Groups[1].Value)() {}" }
 # Only substitute the UI property name; control flow remains production code.
 $playback = $playback.Replace('Visibility = Visibility.', 'VisibilityState = Visibility.')
-$playbackSource += ($resets -join "`n") + "`n" + $playback + "`n}"
-Add-Type -TypeDefinition $playbackSource -WarningAction SilentlyContinue
+$playbackSource += ($resets -join "`n") + "`n" + $playback + "`n" + $draw + "`n}"
+Add-Type -TypeDefinition ($playbackSource + "`n" + $motion.Replace('using System;', '')) -WarningAction SilentlyContinue
 [PlaybackProbe]::Verify().GetAwaiter().GetResult()
 Write-Host 'PASS: cached playback runs immediately while preload gate is occupied; cold playback remains serialized; neither CF path displays Loading.'
+Write-Host 'PASS: CF styles 1/2, 212 ms rapid kills, delayed first draw, one draw trace per mark, stale queued/faulted loads.'
 
 $format = Get-Content -Raw (Join-Path $root 'Widget/Services/Catalog/CrossfirePackFormat.cs')
 $format = [regex]::Replace($format, '(?m)^using [^;]+;\r?\n', '')

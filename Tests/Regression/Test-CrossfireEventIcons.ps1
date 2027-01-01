@@ -22,6 +22,7 @@ $settingsSource = Get-Content -Raw -LiteralPath (Join-Path $RepositoryRoot 'Widg
 $settingsModel = [regex]::Match($settingsSource, '(?ms)^    internal sealed class CrossfireGameplaySettingsValues\r?\n.*?^    \}').Value
 $settingsStore = [regex]::Match($settingsSource, '(?ms)^    internal static class CrossfireGameplaySettingsStore\r?\n.*?^    \}').Value
 if (-not $settingsModel -or -not $settingsStore) { throw 'CF settings model/store not found.' }
+$settingsStore += [regex]::Match($settingsSource, '(?ms)^    internal static class WallshotSettingsStore\r?\n.*?^    \}').Value
 $styleEnum = [regex]::Match($styleSource, '(?s)internal enum GameStyleMode\s*\{[^}]+\}').Value
 $eventModel = [regex]::Match($eventSource, '(?ms)^    public sealed class KillEvent\r?\n.*?^    \}').Value
 $eventChannels = [regex]::Match($eventSource, '(?ms)^    public static class KillEventChannels\r?\n.*?^    \}').Value
@@ -39,6 +40,7 @@ function Get-LoaderMethod([string]$Source, [string]$Name) {
     return $method.Value
 }
 $methods = @(
+    (Get-LoaderMethod $assetSource 'LoadWallshotOrFallbackAsync').Replace('private async', 'private static async')
     Get-LoaderMethod $assetSource 'TryGetCodeKillFiles'
     Get-LoaderMethod $assetSource 'LoadCodeKillBitmapAsync'
     Get-LoaderMethod $assetSource 'LoadMainCodeKillBitmapAsync'
@@ -108,6 +110,16 @@ public static class CrossfireIconRegressionChecks
         public static void Save(GameStyleMode mode, bool value) { enabled = value; }
     }
     private static string _iconPack;
+    private static int _resourceGeneration = 1;
+    private sealed class AnimationAsset { public string Action; public string Badge; }
+    private static string GetCodeKillCacheKey(string action, string badge) { return _iconPack + action + badge; }
+    private static Task<AnimationAsset> LoadCodeKillAssetAsync(string action, string badge, IProgress<int> progress)
+    {
+        if (action == "cancel") throw new OperationCanceledException();
+        if (action == "changed") { _resourceGeneration++; throw new FileNotFoundException(); }
+        if (action.Contains("wallshot")) Resolve(action, "badge_" + action + ".png");
+        return Task.FromResult(new AnimationAsset { Action=action, Badge=badge });
+    }
     private static readonly HashSet<string> Available = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     private sealed class CanvasBitmap { public string Path; }
     private sealed class StorageFolder { }
@@ -178,9 +190,78 @@ public static class CrossfireIconRegressionChecks
     public static string Run()
     {
         var defaults = CrossfireGameplaySettingsStore.Load();
+        Check(WallshotSettingsStore.Enabled && WallshotSettingsStore.BadgeEnabled && !WallshotSettingsStore.CrossfirePriority,
+            "Incorrect wallshot defaults.");
+        var payload = new Dictionary<string, object> { { "is_wallshot", true }, { "kill_count", 1 }, { "event_kind", "kill" } };
+        var wall = ParseKillEvent(new JsonObject(payload));
+        Check(wall.IsWallshot && ResolveCrossfirePrimaryAnimationKey(wall, defaults) == "wallshot", "Wallshot lost.");
+        wall.IsHeadshot = true;
+        Check(ResolveCrossfirePrimaryAnimationKey(wall, defaults) == "headwallshot", "Head wallshot lost.");
+        wall.IsFirstKill = true;
+        Check(ResolveCrossfirePrimaryAnimationKey(wall, defaults) == "headwallshot_gold", "Gold head wallshot lost.");
+        defaults.FirstKillEffectEnabled = false;
+        Check(ResolveCrossfirePrimaryAnimationKey(wall, defaults) == "headwallshot", "Disabled first-kill gold ignored.");
+        defaults.FirstKillEffectEnabled = true;
+        wall.IsFirstKill = false;
+        wall.IsLastKill = true;
+        Check(ResolveCrossfirePrimaryAnimationKey(wall, defaults) == "headshot_gold", "Final kill overridden.");
+        wall.KillCount = 5;
+        Check(ResolveCrossfirePrimaryAnimationKey(wall, defaults) == "multi5", "Streak overridden.");
+        WallshotSettingsStore.CrossfirePriority = true;
+        // Legacy R14: both AWP bursts and the controlled FAMAS use the same
+        // two independent flags. Exercise JSON parsing all the way to CF art.
+        foreach (int streakIndex in new[] { 2, 4 })
+        {
+            foreach (bool head in new[] { false, true })
+            {
+                var combined = ParseKillEvent(new JsonObject(new Dictionary<string, object>
+                {
+                    { "event_kind", "kill" }, { "kill_count", streakIndex },
+                    { "is_wallshot", true }, { "is_headshot", head }
+                }));
+                string compoundKey = ResolveCrossfirePrimaryAnimationKey(combined, defaults);
+                Check(compoundKey == (head ? "headwallshot" : "wallshot"), "Incorrect Legacy compound icon: " + streakIndex);
+            }
+        }
+        string selectedWall = ResolveCrossfirePrimaryAnimationKey(wall, defaults);
+        string fallbackWall = ResolveCrossfirePrimaryAnimationKey(wall, defaults, false);
+        Check(selectedWall == "headwallshot_gold" && fallbackWall == "multi5", "Wallshot priority or fallback incorrect.");
+        _iconPack = "custom_icon_test";
+        Available.Clear();
+        var art = LoadWallshotOrFallbackAsync(selectedWall, "ak47", fallbackWall, null).GetAwaiter().GetResult();
+        Check(art.Action == "multi5" && art.Badge == "ak47", "Missing wallshot icon discarded streak or weapon.");
+        Available.Add("import:badge_headwallshot_gold.png");
+        art = LoadWallshotOrFallbackAsync(selectedWall, "ak47", fallbackWall, null).GetAwaiter().GetResult();
+        Check(art.Action == selectedWall, "Selected wallshot art ignored.");
+        try { LoadWallshotOrFallbackAsync("cancel", "", "multi5", null).GetAwaiter().GetResult(); throw new Exception("Cancellation ignored."); }
+        catch (OperationCanceledException) { }
+        try { LoadWallshotOrFallbackAsync("changed", "", "multi5", null).GetAwaiter().GetResult(); throw new Exception("Stale pack shown."); }
+        catch (FileNotFoundException) { }
+        wall.KillCount = 1;
+        wall.AnimationKey = "headshot_vvip";
+        Check(ResolveCrossfirePrimaryAnimationKey(wall, defaults) == "headshot_vvip", "Explicit VVIP icon overridden.");
+        foreach (string flag in new[] { "is_knife_kill", "is_grenade_kill", "is_assist" })
+        {
+            payload[flag] = true;
+            Check(!ParseKillEvent(new JsonObject(payload)).IsWallshot, "Invalid wallshot: " + flag);
+            payload.Remove(flag);
+        }
+        WallshotSettingsStore.BadgeEnabled = false;
+        Check(ParseKillEvent(new JsonObject(payload)).IsWallshot, "Optional tag disabled main wallshot art.");
+        WallshotSettingsStore.Enabled = false;
+        wall.AnimationKey = "wallshot";
+        Check(!ParseKillEvent(new JsonObject(payload)).IsWallshot && ResolveCrossfirePrimaryAnimationKey(wall, defaults) == "headshot_gold",
+            "Disabled wallshot still visible.");
+        WallshotSettingsStore.Enabled = true;
+        Check(WallshotSettingsStore.CrossfirePriority && !WallshotSettingsStore.BadgeEnabled, "Global toggle overwrote preferences.");
+        WallshotSettingsStore.CrossfirePriority = false;
+        WallshotSettingsStore.BadgeEnabled = true;
         Check(defaults.KnifeSpecialAudioPriority && defaults.KnifeSpecialIconPriority
             && defaults.GrenadeSpecialAudioPriority && defaults.GrenadeSpecialIconPriority,
             "Knife/grenade defaults changed.");
+        Check(ResolveCrossfirePrimaryAnimationKey(new KillEvent {
+            KillCount=1, IsGrenadeKill=true, IsKnifeKill=true
+        }, defaults) == "grenade", "Equipped knife overrode a confirmed grenade.");
         int priorityCases = 0;
         foreach (string kind in new[] { "knife", "grenade", "headshot" })
         foreach (int kills in new[] { 1, 2, 4, 9 })
@@ -232,6 +313,9 @@ public static class CrossfireIconRegressionChecks
             var bomb = new KillEvent { EventChannel = channel,
                 EventKind = useAnimationKey ? "" : kind, AnimationKey = useAnimationKey ? kind : null };
             Check(CanStyleConsumeEvent(GameStyleMode.Crossfire, bomb), "CF bomb icon rejected.");
+            if(channel=="economy" && !useAnimationKey)
+                Check(CanStyleConsumeEvent(GameStyleMode.Sanguosha, bomb) == (kind.ToLowerInvariant()=="bomb_defuse"),
+                    "Sanguosha must accept only defuse.");
             Check(!CanStyleConsumeEvent(GameStyleMode.Csol, bomb), "CSOL bomb event reached animation dispatch.");
             Check(ResolveCrossfirePrimaryAnimationKey(bomb, defaults)
                 == (kind.ToLowerInvariant() == "bomb_plant" ? "c4" : "c4defuse"), "Bomb icon routing changed.");
@@ -305,7 +389,7 @@ public static class CrossfireIconRegressionChecks
         try { LoadMainCodeKillBitmapAsync("knife", "badge_knife.png", "badge_knife_2.png", "Knife", "Knife").GetAwaiter().GetResult(); }
         catch (FileNotFoundException) { eliteRejected = true; }
         Check(eliteRejected, "Missing elite knife masqueraded as an ordinary kill.");
-        return "PASS: " + priorityCases + " persisted audio/icon priority cases; " + count + " event/pack combinations, selected icons, matching-original fallback, missing-event rejection and CF/CSOL objective filtering.";
+        return "PASS: wallshot flags, priority, exact fallback and stale-pack cancellation; " + priorityCases + " persisted audio/icon priority cases; " + count + " event/pack combinations, selected icons, matching-original fallback, missing-event rejection and CF/CSOL objective filtering.";
     }
 __METHODS__
 }

@@ -26,9 +26,23 @@ fn map_weapon_badge_key(weapon_type: WeaponType) -> Option<&'static str> {
 pub fn is_harmful_grenade_weapon(weapon_name: &WeaponName) -> Option<(&'static str, bool)> {
     match weapon_name {
         WeaponName::HEGrenade | WeaponName::FragGrenade => Some(("hegrenade", false)),
+        WeaponName::FlashbangGrenade => Some(("flashbang", false)),
+        WeaponName::SmokeGrenade => Some(("smokegrenade", false)),
+        WeaponName::DecoyGrenade => Some(("decoy", false)),
+        WeaponName::TAGrenade => Some(("tagrenade", false)),
+        WeaponName::Snowball => Some(("snowball", false)),
+        WeaponName::BumpMine => Some(("bumpmine", false)),
         WeaponName::Molotov | WeaponName::Firebomb => Some(("molotov", true)),
         WeaponName::IncendiaryGrenade | WeaponName::FireGrenade => Some(("incgrenade", true)),
         _ => None,
+    }
+}
+
+fn inventory_ammo(weapon: &gsi_cs2::weapon::Weapon) -> u16 {
+    if is_harmful_grenade_weapon(&weapon.name).is_some() {
+        weapon.ammo_clip.saturating_add(weapon.ammo_reserve)
+    } else {
+        weapon.ammo_clip
     }
 }
 
@@ -37,23 +51,73 @@ pub fn detect_thrown_grenade(
     current_weapons: &HashMap<String, (WeaponName, u16)>,
     now: Instant,
 ) -> Option<ActiveGrenadeTracker> {
-    for (prev_key, (prev_name, prev_ammo)) in previous_weapons {
+    for (prev_name, _) in previous_weapons.values() {
         if let Some((clean_name, is_fire)) = is_harmful_grenade_weapon(prev_name) {
-            let disappeared = !current_weapons.contains_key(prev_key);
-            let ammo_decreased = current_weapons
-                .get(prev_key)
-                .map(|(_, curr_ammo)| *curr_ammo < *prev_ammo)
-                .unwrap_or(false);
-            if disappeared || ammo_decreased {
+            // Inventory keys may be reused immediately or renumbered on throw.
+            let quantity = |inventory: &HashMap<String, (WeaponName, u16)>| {
+                inventory.values().filter(|(name, _)| {
+                    is_harmful_grenade_weapon(name) == Some((clean_name, is_fire))
+                }).fold((0usize, 0u32), |(count, total), (_, ammo)| {
+                    (count + 1, total + u32::from(*ammo))
+                })
+            };
+            if quantity(current_weapons) < quantity(previous_weapons) {
                 return Some(ActiveGrenadeTracker {
                     thrown_at: now,
                     weapon_name: clean_name.to_string(),
                     is_fire,
+                    last_shot: None,
                 });
             }
         }
     }
     None
+}
+
+fn throw_window(tracker: &ActiveGrenadeTracker) -> Duration {
+    // Utility can kill on impact, but simply throwing a flash must not turn
+    // the next ten seconds of unrelated kills into grenade kills.
+    if tracker.is_fire {
+        Duration::from_secs(10)
+    } else if tracker.weapon_name == "hegrenade" {
+        Duration::from_secs(3)
+    } else {
+        Duration::from_millis(1200)
+    }
+}
+
+fn plausible_replenished_throw(
+    tracker: &ActiveGrenadeTracker, now: Instant, mode: &gsi_cs2::map::Mode,
+    previous_money: Option<u32>, current_money: u32, reward: u16,
+) -> bool {
+    let age = now.saturating_duration_since(tracker.thrown_at);
+    if age > throw_window(tracker) { return false; }
+    let gain = previous_money.and_then(|m| current_money.checked_sub(m));
+    if reward > 0 && gain == Some(u32::from(reward)) { return true; }
+    // In practice maps sv_infinite_ammo can leave both inventory and cash
+    // unchanged. A switch is weak evidence; only use a short flight window
+    // without a shot. A logged throw or actual inventory delta takes precedence.
+    let practice = matches!(mode, gsi_cs2::map::Mode::Custom | gsi_cs2::map::Mode::Training
+        | gsi_cs2::map::Mode::Deathmatch);
+    let capped = current_money == 16000
+        || (matches!(mode, gsi_cs2::map::Mode::Wingman) && current_money == 8000);
+    ((practice && gain == Some(0)) || (capped && gain.is_some_and(|d| d <= u32::from(reward))))
+        && age <= Duration::from_millis(if tracker.is_fire { 4000 } else { 2200 })
+}
+
+fn advance_grenade(
+    tracker: Option<ActiveGrenadeTracker>, fired: bool, reset: bool, now: Instant,
+) -> Option<ActiveGrenadeTracker> {
+    let mut tracker = tracker?;
+    if reset || now.saturating_duration_since(tracker.thrown_at) > throw_window(&tracker) {
+        return None;
+    }
+    if fired {
+        if !tracker.is_fire && tracker.weapon_name != "hegrenade" { return None; }
+        // Firing doesn't extinguish a fire or cancel an HE already in flight.
+        tracker.last_shot = Some(now);
+    }
+    Some(tracker)
 }
 
 pub fn detect_gun_fired(
@@ -64,8 +128,9 @@ pub fn detect_gun_fired(
         if is_harmful_grenade_weapon(prev_name).is_some() || is_knife_weapon(None, prev_name) {
             continue;
         }
-        if let Some((_, curr_ammo)) = current_weapons.get(prev_key) {
-            if *curr_ammo < *prev_ammo {
+        if let Some((curr_name, curr_ammo)) = current_weapons.get(prev_key) {
+            if std::mem::discriminant(curr_name) == std::mem::discriminant(prev_name)
+                && *curr_ammo < *prev_ammo {
                 return true;
             }
         }
@@ -90,15 +155,10 @@ pub fn detect_bomb_planted_action(
     let round_became_planted =
         previous_round_bomb != Some("planted") && current_round_bomb == Some("planted");
 
-    let is_local_plant = had_c4
-        && !has_c4_now
-        && (round_became_planted || current_round_bomb == Some("planted"));
-    let is_spectated_plant = previous_bomb_player
-        .map(|actor| actor == steamid)
-        .unwrap_or(false)
-        && round_became_planted;
-
-    is_local_plant || is_spectated_plant
+    round_became_planted && match previous_bomb_player {
+        Some(actor) if !actor.is_empty() && actor != "0" => actor == steamid,
+        _ => had_c4 && !has_c4_now,
+    }
 }
 
 pub fn detect_bomb_defused_action(
@@ -124,6 +184,10 @@ pub fn detect_bomb_defused_action(
     )
 }
 
+fn legacy_cash_cap(mode: &gsi_cs2::map::Mode) -> u32 {
+    if matches!(mode, gsi_cs2::map::Mode::Wingman) { 8000 } else { 16000 }
+}
+
 pub fn detect_bomb_defused_action_for(
     player_team: Option<&TeamClass>,
     mode: &gsi_cs2::map::Mode,
@@ -141,9 +205,10 @@ pub fn detect_bomb_defused_action_for(
         return false;
     }
 
-    let is_spectated_defuse = previous_bomb_player
-        .map(|actor| actor == steamid)
-        .unwrap_or(false);
+    if matches!(player_team, Some(TeamClass::T)) { return false; }
+    if let Some(actor) = previous_bomb_player.filter(|id| !id.is_empty() && *id != "0") {
+        return actor == steamid;
+    }
     let is_ct = matches!(player_team, Some(TeamClass::CT));
     let money_delta = previous_player_money
         .map(|prev| current_player_money.saturating_sub(prev))
@@ -152,9 +217,18 @@ pub fn detect_bomb_defused_action_for(
         mode,
         economy_version,
     ));
-    let is_local_defuse = is_ct && money_delta == expected_reward;
-
-    is_spectated_defuse || is_local_defuse
+    let capped_mode = matches!(mode, gsi_cs2::map::Mode::Competitive | gsi_cs2::map::Mode::Wingman);
+    // A teammate's defuse also yields exactly +300 at 15,700 (7,700 in
+    // Wingman). At the cap require actor, score or the full combined payout.
+    let personal_payment = money_delta == expected_reward
+        && !(capped_mode && current_player_money == legacy_cash_cap(mode));
+    let legacy_settlement = capped_mode && economy_version == money_rules::EconomyVersion::CsgoLegacy
+        && previous_round_bomb == Some("planted")
+        && money_delta == u32::from(money_rules::round_win_bonus_for(
+            &TeamClass::CT, Some(&BombState::Defused), mode, "", None, economy_version,
+        )) + expected_reward;
+    // No-economy modes award zero to every player, not just the defuser.
+    is_ct && expected_reward > 0 && (personal_payment || legacy_settlement)
 }
 
 fn is_knife_weapon(weapon_type: Option<&WeaponType>, weapon_name: &WeaponName) -> bool {
@@ -221,7 +295,9 @@ fn resolve_grenade_kill(
     // reward (including Casual's reward) does disambiguate a real knife kill.
     // With capped/missing/coalesced money, this is still a throw-window inference;
     // the GSI player snapshot does not identify the weapon for each victim.
-    let knife_reward_received = weapon.filter(|weapon| weapon.is_knife).is_some_and(|weapon| {
+    // In non-economic modes every weapon earns zero. An unchanged balance
+    // cannot prove that the knife in the new snapshot caused the kill.
+    let knife_reward_received = weapon.filter(|weapon| weapon.is_knife && weapon.money_reward > 0).is_some_and(|weapon| {
         previous_money.is_some_and(|previous| {
             current_money.checked_sub(previous) == Some(u32::from(weapon.money_reward))
         })
@@ -229,7 +305,10 @@ fn resolve_grenade_kill(
     !is_headshot
         && !knife_reward_received
         && grenade.is_some_and(|tracker| {
-            now.saturating_duration_since(tracker.thrown_at) <= Duration::from_secs(10)
+            now.saturating_duration_since(tracker.thrown_at) <= throw_window(tracker)
+                && !tracker.last_shot.is_some_and(|shot| {
+                    now.saturating_duration_since(shot) <= Duration::from_millis(500)
+                })
         })
 }
 
@@ -240,6 +319,18 @@ struct KillWeaponFeedback {
     weapon_badge_key: Option<String>,
     weapon_name: Option<String>,
     rule_money_reward: u16,
+}
+
+fn logged_feedback(name: &str, mode: &gsi_cs2::map::Mode, economy: money_rules::EconomyVersion) -> KillWeaponFeedback {
+    use crate::infrastructure::legacy_bridge as weapons;
+    let grenade = weapons::is_damaging_grenade(name);
+    KillWeaponFeedback {
+        is_knife_kill: !grenade && weapons::is_knife_classname(name),
+        is_grenade_kill: grenade,
+        weapon_badge_key: weapons::weapon_badge_key(name).map(str::to_owned),
+        weapon_name: Some(if grenade { name.into() } else { weapons::weapon_display_name(name) }),
+        rule_money_reward: weapons::weapon_money_reward_for(name, Some(mode), economy),
+    }
 }
 
 fn resolve_kill_weapon_feedback(
@@ -304,8 +395,7 @@ fn resolve_kill_weapon_feedback_for(
 }
 
 fn consume_grenade_after_kill(grenade: &mut Option<ActiveGrenadeTracker>) {
-    // Fire can produce kills in separate GSI samples. It still expires or clears
-    // on firing, death, round changes and observed-player switches in update.rs.
+    // Fire can produce kills in separate samples until expiry or a scope change.
     if !grenade.as_ref().is_some_and(|tracker| tracker.is_fire) {
         *grenade = None;
     }

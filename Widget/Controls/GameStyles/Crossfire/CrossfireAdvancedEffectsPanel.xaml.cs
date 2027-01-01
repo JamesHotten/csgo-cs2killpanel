@@ -9,11 +9,13 @@ namespace KillConfirmGameBar.Controls.GameStyles
     public sealed partial class CrossfireAdvancedEffectsPanel : UserControl
     {
         private bool _suppressKillMarkChanges;
+        private bool _suppressWallshotChanges = true;
 
         public CrossfireAdvancedEffectsPanel()
         {
             InitializeComponent();
             RefreshKillMarkSetting();
+            RefreshWallshotSettings();
         }
 
         public event SelectionChangedEventHandler StreakModeSelectionChanged;
@@ -65,6 +67,10 @@ namespace KillConfirmGameBar.Controls.GameStyles
             AdvancedEffectsPanelSupport.ApplyToggleRow(FirstKillEffectLabel, FirstKillEffectToggle, theme);
             AdvancedEffectsPanelSupport.ApplyToggleRow(LastKillEffectLabel, LastKillEffectToggle, theme);
             AdvancedEffectsPanelSupport.ApplyToggleRow(AssistAudioLabel, AssistAudioToggle, theme);
+            AdvancedEffectsPanelSupport.ApplyToggleRow(WallshotLabel, WallshotToggle, theme);
+            AdvancedEffectsPanelSupport.ApplyToggleRow(WallshotPriorityLabel, WallshotPriorityToggle, theme);
+            AdvancedEffectsPanelSupport.ApplyToggleRow(WallshotBadgeLabel, WallshotBadgeToggle, theme);
+            WallshotHint.Foreground = WallshotLabel.Foreground;
             AdvancedEffectsPanelSupport.ApplyKillMarkCard(VisualEffectsCard, VisualEffectsTitle, KillMarkEffectLabel, KillMarkEffectToggle, theme);
             if (StylePanelHost.Content is CrossfireStylePanel stylePanel)
             {
@@ -125,7 +131,15 @@ namespace KillConfirmGameBar.Controls.GameStyles
             FirstKillEffectToggle.OffContent = isChinese ? "关闭" : "Off";
             LastKillEffectToggle.OffContent = FirstKillEffectToggle.OffContent;
             AssistAudioLabel.Text = isChinese ? "助攻音效" : "Assist audio";
-            AssistAudioToggle.OnContent = isChinese ? "有声音（common）" : "Sound (common)";
+            WallshotLabel.Text = isChinese ? "穿墙提示（全局）" : "Wallshots (global)";
+            WallshotPriorityLabel.Text = isChinese ? "CF 穿墙图标优先" : "CF wallshot priority";
+            WallshotBadgeLabel.Text = isChinese ? "附加穿墙标签" : "Extra wallshot tag";
+            WallshotToggle.OnContent = WallshotPriorityToggle.OnContent = WallshotBadgeToggle.OnContent = isChinese ? "开启" : "On";
+            WallshotToggle.OffContent = WallshotPriorityToggle.OffContent = WallshotBadgeToggle.OffContent = isChinese ? "关闭" : "Off";
+            WallshotHint.Text = isChinese
+                ? "仅在收到穿墙信息时显示。CF 默认保留连杀和尾杀图标；图标包缺少穿墙图时沿用原图。"
+                : "Requires a confirmed wallshot. CF keeps streak and final kill icons by default. Missing wallshot art uses the original icon.";
+            AssistAudioToggle.OnContent = isChinese ? "助攻音效（缺省用普通）" : "Assist or common";
             AssistAudioToggle.OffContent = isChinese ? "无声音（默认）" : "Muted (default)";
             AdvancedEffectsPanelSupport.ApplyKillMarkLanguage(VisualEffectsTitle, KillMarkEffectLabel, KillMarkEffectToggle, isChinese);
             if (StylePanelHost.Content is CrossfireStylePanel stylePanel)
@@ -209,6 +223,7 @@ namespace KillConfirmGameBar.Controls.GameStyles
             bool assistAudioEnabled)
         {
             StreakEditor.SelectValue(streakMode);
+            RefreshWallshotSettings();
             SelectTaggedItem(HeadshotAudioPrioritySelector, headshotSpecialPriority ? "special" : "streak", "special");
             SelectTaggedItem(KnifeAudioPrioritySelector, knifeSpecialPriority ? "special" : "streak", "special");
             SelectTaggedItem(GrenadeAudioPrioritySelector, grenadeSpecialPriority ? "special" : "streak", "special");
@@ -282,6 +297,42 @@ namespace KillConfirmGameBar.Controls.GameStyles
             AssistAudioToggled?.Invoke(this, e);
         }
 
+        private void RefreshWallshotSettings()
+        {
+            _suppressWallshotChanges = true;
+            try
+            {
+                WallshotToggle.IsOn = WallshotSettingsStore.Enabled;
+                WallshotPriorityToggle.IsOn = WallshotSettingsStore.CrossfirePriority;
+                WallshotBadgeToggle.IsOn = WallshotSettingsStore.BadgeEnabled;
+                WallshotBadgeToggle.IsEnabled = WallshotToggle.IsOn;
+                WallshotPriorityToggle.IsEnabled = WallshotToggle.IsOn;
+            }
+            finally
+            {
+                _suppressWallshotChanges = false;
+            }
+        }
+
+        private void OnWallshotChanged(object sender, RoutedEventArgs e)
+        {
+            if (_suppressWallshotChanges) return;
+            if (sender == WallshotToggle)
+            {
+                WallshotSettingsStore.Enabled = WallshotToggle.IsOn;
+                WallshotBadgeToggle.IsEnabled = WallshotToggle.IsOn;
+                WallshotPriorityToggle.IsEnabled = WallshotToggle.IsOn;
+            }
+            else if (sender == WallshotBadgeToggle)
+            {
+                WallshotSettingsStore.BadgeEnabled = WallshotBadgeToggle.IsOn;
+            }
+            else if (sender == WallshotPriorityToggle)
+            {
+                WallshotSettingsStore.CrossfirePriority = WallshotPriorityToggle.IsOn;
+            }
+        }
+
         private static string ReadTaggedItem(ComboBox selector, string fallback)
         {
             if (selector?.SelectedItem is ComboBoxItem item
@@ -330,6 +381,7 @@ namespace KillConfirmGameBar.Controls.GameStyles
             FirstKillEffectToggle.IsOn = true;
             LastKillEffectToggle.IsOn = true;
             AssistAudioToggle.IsOn = false;
+            WallshotPriorityToggle.IsOn = false;
             SetKillMarkEnabled(false);
 
             StreakModeSelectionChanged?.Invoke(StreakEditor.SelectorControl, null);

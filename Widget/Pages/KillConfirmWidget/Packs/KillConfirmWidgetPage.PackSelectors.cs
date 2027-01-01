@@ -74,15 +74,26 @@ namespace KillConfirmGameBar
             _suppressIconPackEvents = true;
             try
             {
-                await PopulateVoicePackSelectorAsync();
-                await PopulateIconPackSelectorAsync();
+                // A style change can be dispatched while an external cover is loading.
+                // Publish both lists in one UI turn, never a mixture of two styles.
+                GameStyleMode style = GameStyleService.Current;
+                if (!_isPageActive || _shutdownRequested) return;
+                var voices = await PopulateVoicePackSelectorAsync(style);
+                if (!_isPageActive || _shutdownRequested || style != GameStyleService.Current) return;
+                var icons = await PopulateIconPackSelectorAsync(style);
+                if (!_isPageActive || _shutdownRequested || style != GameStyleService.Current) return;
+
+                PackTestSectionView.VoicePackSelector.Items.Clear();
+                foreach (var item in voices) PackTestSectionView.VoicePackSelector.Items.Add(item);
+                PackTestSectionView.IconPackSelector.Items.Clear();
+                foreach (var item in icons) PackTestSectionView.IconPackSelector.Items.Add(item);
                 LoadIconPackSetting();
                 LoadEliteEffectSetting();
                 LoadKillFxSetting();
                 LoadWeaponBadgeSetting();
                 LoadMainAnimationStyleSetting();
-                LoadVoicePackSetting();
-                if (GameStyleService.Current == GameStyleMode.Valorant
+                bool hasPreferredVoice = LoadVoicePackSetting();
+                if (hasPreferredVoice && style == GameStyleMode.Valorant
                     && ValorantPackSyncSettingsStore.Load())
                 {
                     TrySyncValorantIconPackForVoiceSelection(GetSelectedVoicePackPreset());
@@ -136,15 +147,15 @@ namespace KillConfirmGameBar
             }
         }
 
-        private async Task PopulateVoicePackSelectorAsync()
+        private async Task<List<ComboBoxItem>> PopulateVoicePackSelectorAsync(GameStyleMode style)
         {
-            GameStyleMode style = GameStyleService.Current;
             string preferredPreset = LoadPackSettingForStyle(
                 VoicePackSettingKey,
                 style,
                 GameStyleService.DefaultVoicePackKey(style));
 
-            var visiblePacks = (await PackCatalogService.GetVisibleVoicePacksAsync()).ToList();
+            var visiblePacks = (await PackCatalogService.GetAllVoicePacksAsync())
+                .Where(p => p.IsVisibleInWidget && GameStyleService.GetStyleForPackKey(p.Key) == style).ToList();
             if (!visiblePacks.Any(pack => string.Equals(pack.Key, preferredPreset, StringComparison.OrdinalIgnoreCase)))
             {
                 VoicePackItem preferredPack = await PackCatalogService.GetVoicePackAsync(preferredPreset);
@@ -155,7 +166,6 @@ namespace KillConfirmGameBar
                 else
                 {
                     string fallback = GameStyleService.DefaultVoicePackKey(style);
-                    preferredPreset = fallback;
                     VoicePackItem fallbackPack = visiblePacks.FirstOrDefault(
                         pack => string.Equals(pack.Key, fallback, StringComparison.OrdinalIgnoreCase));
                     if (fallbackPack == null)
@@ -174,35 +184,35 @@ namespace KillConfirmGameBar
                 }
             }
 
-            PackTestSectionView.VoicePackSelector.Items.Clear();
+            var items = new List<ComboBoxItem>();
             foreach (VoicePackItem pack in visiblePacks)
             {
-                PackTestSectionView.VoicePackSelector.Items.Add(await CreateVoicePackComboBoxItemAsync(pack));
+                items.Add(await CreateVoicePackComboBoxItemAsync(pack));
             }
 
-            if (PackTestSectionView.VoicePackSelector.Items.Count == 0)
+            if (items.Count == 0)
             {
                 string fallback = GameStyleService.DefaultVoicePackKey(style);
-                PackTestSectionView.VoicePackSelector.Items.Add(CreatePackComboBoxItem(
+                items.Add(CreatePackComboBoxItem(
                     GetFallbackVoicePackDisplayName(fallback),
                     fallback,
                     GetVoicePackIconUri(fallback)));
             }
 
-            if (GameStyleService.SupportsPackEditor(GameStyleService.Current, true))
-                PackTestSectionView.VoicePackSelector.Items.Add(CreateAddMorePackItem(true));
-            SelectVoicePackPreset(preferredPreset);
+            if (GameStyleService.SupportsPackEditor(style, true))
+                items.Add(CreateAddMorePackItem(true));
+            return items;
         }
 
-        private async Task PopulateIconPackSelectorAsync()
+        private async Task<List<ComboBoxItem>> PopulateIconPackSelectorAsync(GameStyleMode style)
         {
-            GameStyleMode style = GameStyleService.Current;
             string preferredIconPack = LoadPackSettingForStyle(
                 IconPackSettingKey,
                 style,
                 GameStyleService.DefaultIconPackKey(style));
 
-            var visiblePacks = (await PackCatalogService.GetVisibleIconPacksAsync()).ToList();
+            var visiblePacks = (await PackCatalogService.GetAllIconPacksAsync())
+                .Where(p => p.IsVisibleInWidget && GameStyleService.GetStyleForPackKey(p.Key) == style).ToList();
             if (!visiblePacks.Any(pack => string.Equals(pack.Key, preferredIconPack, StringComparison.OrdinalIgnoreCase)))
             {
                 IconPackItem preferredPack = await PackCatalogService.GetIconPackAsync(preferredIconPack);
@@ -213,7 +223,6 @@ namespace KillConfirmGameBar
                 else
                 {
                     string fallback = GameStyleService.DefaultIconPackKey(style);
-                    preferredIconPack = fallback;
                     IconPackItem fallbackPack = visiblePacks.FirstOrDefault(
                         pack => string.Equals(pack.Key, fallback, StringComparison.OrdinalIgnoreCase));
                     if (fallbackPack == null)
@@ -232,24 +241,24 @@ namespace KillConfirmGameBar
                 }
             }
 
-            PackTestSectionView.IconPackSelector.Items.Clear();
+            var items = new List<ComboBoxItem>();
             foreach (IconPackItem pack in visiblePacks)
             {
-                PackTestSectionView.IconPackSelector.Items.Add(await CreateIconPackComboBoxItemAsync(pack));
+                items.Add(await CreateIconPackComboBoxItemAsync(pack));
             }
 
-            if (PackTestSectionView.IconPackSelector.Items.Count == 0)
+            if (items.Count == 0)
             {
                 string fallback = GameStyleService.DefaultIconPackKey(style);
-                PackTestSectionView.IconPackSelector.Items.Add(CreatePackComboBoxItem(
+                items.Add(CreatePackComboBoxItem(
                     GetFallbackIconPackDisplayName(fallback),
                     fallback,
                     GetIconPackIconUri(fallback)));
             }
 
             if (GameStyleService.SupportsPackEditor(style, false))
-                PackTestSectionView.IconPackSelector.Items.Add(CreateAddMorePackItem(false));
-            SelectIconPack(preferredIconPack);
+                items.Add(CreateAddMorePackItem(false));
+            return items;
         }
 
         private async Task<ComboBoxItem> CreateVoicePackComboBoxItemAsync(VoicePackItem pack)

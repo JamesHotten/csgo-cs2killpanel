@@ -19,6 +19,9 @@ namespace KillConfirmGameBar
             GameStyleMode style = GameStyleService.Current;
             KillFeedbackVisibilitySettingsValues visibility =
                 KillFeedbackVisibilitySettingsStore.Load(style);
+            if (_wallshotFade?.GetCurrentState() == Windows.UI.Xaml.Media.Animation.ClockState.Active
+                && (!visibility.LowerEnabled || !WallshotSettingsStore.Enabled || !WallshotSettingsStore.BadgeEnabled))
+                _wallshotFade.Stop();
             bool showCrosshair = showControlPanel && visibility.CrosshairEnabled
                 && GameStyleService.SupportsCrosshairAreaEffect(style);
             bool showLower = showControlPanel && visibility.LowerEnabled;
@@ -48,7 +51,7 @@ namespace KillConfirmGameBar
 
         private void SyncWidgetPresentationState()
         {
-            if (_widget == null)
+            if (!_isPageActive || _shutdownRequested || _widget == null)
             {
                 return;
             }

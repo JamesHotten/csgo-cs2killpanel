@@ -12,6 +12,66 @@ pub async fn play_audio(
     event_channel: EventChannel,
     play_main_audio: bool,
 ) -> Result<()> {
+    play_routed_audio(
+        app_state_clone, kill_count, is_headshot, is_first_kill, is_knife_kill,
+        is_grenade_kill, is_last_kill, is_assist, money_reward, event_kind,
+        event_channel, play_main_audio, true,
+    )
+    .await
+}
+
+// A test event can supply a real event kind and even a Steam ID. Identify
+// previews at the call site, never from user-controlled event fields.
+pub(crate) async fn play_preview_audio(app_state: Arc<AppState>, event: crate::state::KillEvent) -> Result<()> {
+    play_routed_audio(
+        app_state, event.kill_count, event.is_headshot, event.is_first_kill,
+        event.is_knife_kill, event.is_grenade_kill, event.is_last_kill,
+        event.is_assist, event.money_reward, event.event_kind, event.event_channel,
+        event.play_main_animation, false,
+    )
+    .await
+}
+
+// Record a single result per event, not one "kill" per audio layer. A
+// successful append only confirms the mixer/sink accepted the source.
+fn audio_queue_stage(results: &[Result<()>], using_sinks: bool) -> &'static str {
+    let queued = results.iter().filter(|r| r.is_ok()).count();
+    if results.is_empty() {
+        "skip_empty"
+    } else if queued == 0 {
+        "error"
+    } else if queued < results.len() {
+        "partial_error"
+    } else if using_sinks {
+        "queued_sink"
+    } else {
+        "queued_mixer"
+    }
+}
+
+async fn play_routed_audio(
+    app_state_clone: Arc<AppState>,
+    kill_count: u16,
+    is_headshot: bool,
+    is_first_kill: bool,
+    is_knife_kill: bool,
+    is_grenade_kill: bool,
+    is_last_kill: bool,
+    is_assist: bool,
+    money_reward: u16,
+    event_kind: Option<String>,
+    event_channel: EventChannel,
+    play_main_audio: bool,
+    gameplay: bool,
+) -> Result<()> {
+    #[cfg(test)]
+    if app_state_clone.stream_handle.0.is_none() { return Ok(()); }
+    let trace = |stage: &'static str| {
+        if gameplay && let Some(kind) = event_kind.as_deref() {
+            crate::diagnostics::audio(stage, kind, kill_count);
+        }
+    };
+    trace("requested");
     if event_channel == EventChannel::Economy {
         let preset = app_state_clone.preset.read().await;
         if !supports_economy_audio_events(&preset.preset_name) {
@@ -19,10 +79,12 @@ pub async fn play_audio(
                 "economy audio ignored by combat-only sound pack: {}",
                 preset.preset_name
             );
+            trace("skip_economy");
             return Ok(());
         }
     }
 
+    let is_knife_kill = is_knife_kill && !is_grenade_kill;
     let assist_audio_enabled = app_state_clone.assist_audio_enabled.load(Ordering::Relaxed);
     let assist_audio_setting_active = app_state_clone
         .assist_audio_setting_active
@@ -35,6 +97,7 @@ pub async fn play_audio(
         assist_audio_enabled,
     ) else {
         debug!("assist audio suppressed by user setting");
+        trace("skip_assist");
         return Ok(());
     };
 
@@ -45,7 +108,7 @@ pub async fn play_audio(
         stream_handle.mixer().to_owned()
     };
 
-    let (sound_entries, dagoujiao_playback_speed) = {
+    let (sound_entries, dagoujiao_playback_speed, route) = {
         let preset = app_state_clone.preset.read().await;
         let use_crossfire_audio_settings = app_state_clone
             .crossfire_mode_active
@@ -75,7 +138,16 @@ pub async fn play_audio(
             )
         };
 
-        let event_sound_route = if event_channel == EventChannel::Combat
+        // A delayed confirmation updates a badge, not a second combat event.
+        // Never re-enter custom/common routes or special-weapon playback.
+        let confirmation = event_kind.as_deref() == Some("kill_confirmation");
+        if confirmation && (!effective_last_kill || !(use_csol_audio_settings
+            || (use_crossfire_audio_settings && !is_headshot && !is_knife_kill && !is_grenade_kill)))
+        {
+            trace("skip_confirmation");
+            return Ok(());
+        }
+        let event_sound_route = if !confirmation && event_channel == EventChannel::Combat
             && supports_event_sound_routing(&preset.preset_name)
         {
             let settings = app_state_clone.event_sound_settings.read().await;
@@ -119,7 +191,7 @@ pub async fn play_audio(
                 audio_play_main
             },
             money_reward,
-            event_kind,
+            event_kind: event_kind.clone(),
             event_channel,
             preset_name: preset.preset_name.clone(),
             master_name: preset.master_name.clone(),
@@ -250,7 +322,7 @@ pub async fn play_audio(
                 dagoujiao_speed = 1.0;
             }
         }
-        (sound_entries, dagoujiao_speed)
+        (sound_entries, dagoujiao_speed, effective_event_sound_mode)
     };
 
     debug!(
@@ -258,7 +330,13 @@ pub async fn play_audio(
         sound_entries.len(),
         sound_entries
     );
+    trace(match route {
+        EventSoundMode::Default => "route_default",
+        EventSoundMode::Common => "route_common",
+        EventSoundMode::Custom => "route_custom",
+    });
     if sound_entries.is_empty() {
+        trace("skip_empty");
         return Ok(());
     }
 
@@ -275,8 +353,14 @@ pub async fn play_audio(
             &mixer,
             sound_entries.len(),
         ) {
-            Ok(sinks) => Some(sinks),
+            Ok((sinks, stopped_queued)) => {
+                if stopped_queued {
+                    trace("stop_previous_queued");
+                }
+                Some(sinks)
+            }
             Err(error) => {
+                trace("sink_fallback");
                 error!("Failed to install kill sink group, falling back to mixer: {error}");
                 service_log(&format!(
                     "kill sink group install failed, falling back to mixer: {error}"
@@ -289,6 +373,7 @@ pub async fn play_audio(
     };
 
     let mut tasks = JoinSet::new();
+    let mut all_zero_gain = true;
 
     for (entry_index, entry) in sound_entries.into_iter().enumerate() {
         let file_path = entry.path;
@@ -312,6 +397,7 @@ pub async fn play_audio(
                 .streak_gain_maximum_percent
                 .load(Ordering::Relaxed),
         );
+        all_zero_gain &= final_gain == 0.0;
         tasks.spawn(async move {
             if uses_battlefield2042_rules {
                 sleep(Duration::from_millis(BATTLEFIELD_2042_KILL_AUDIO_DELAY_MS)).await;
@@ -330,7 +416,11 @@ pub async fn play_audio(
         });
     }
 
+    if all_zero_gain {
+        trace("zero_gain");
+    }
     let results = tasks.join_all().await;
+    trace(audio_queue_stage(&results, kill_sinks.is_some()));
 
     let mut first_error = None;
     results.iter().for_each(|result| {

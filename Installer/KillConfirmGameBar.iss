@@ -2,7 +2,7 @@
 #define MyAppExeName "Install-KillConfirm.ps1"
 
 #ifndef MyAppVersion
-  #define MyAppVersion "5.2.0.5"
+  #define MyAppVersion "5.2.0.6"
 #endif
 
 #ifndef TransferRoot

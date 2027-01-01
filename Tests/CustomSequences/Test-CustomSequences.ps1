@@ -4,6 +4,8 @@ $ErrorActionPreference = 'Stop'
 $RepositoryRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path $RepositoryRoot 'Output/CustomSequenceTests' }
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
+# StorageFolder.GetFolderFromPathAsync requires an absolute path.
+$OutputDirectory = (Resolve-Path -LiteralPath $OutputDirectory).ProviderPath
 $sourceCustomRoot = Join-Path $RepositoryRoot 'SourceAssets/GameStyles/custommodule'
 $widgetCustomRoot = Join-Path $RepositoryRoot 'Widget/Assets/GameStyles/custommodule/iconpacks/custommodule'
 $manifestPath = Join-Path $sourceCustomRoot 'soundpacks/custommodule/manifest.json'
@@ -13,7 +15,9 @@ if ($manifest.game_style -ne 'custommodule' -or @($manifest.audio.slots.PSObject
 }
 $presetSource = Get-Content -Raw -LiteralPath (Join-Path $RepositoryRoot 'KillConfirmService/src/soundpack/preset.rs')
 $playbackSource = Get-Content -Raw -LiteralPath (Join-Path $RepositoryRoot 'KillConfirmService/src/soundpack/sound/playback.rs')
+$catalogSource = Get-Content -Raw -LiteralPath (Join-Path $RepositoryRoot 'KillConfirmService/src/api/catalogs.rs')
 if ($presetSource.Contains('Custom Module (silent)') -or
+    $catalogSource.Contains('Custom Module (silent)') -or
     $playbackSource.Contains('preset_name == "custommodule"')) {
     throw 'The built-in custom-module voice pack must not be short-circuited as a silent visual-only preset.'
 }
@@ -37,7 +41,16 @@ $framework = 'C:\Program Files (x86)\Reference Assemblies\Microsoft\Framework\.N
 if (-not (Test-Path (Join-Path $framework 'mscorlib.dll'))) {
     $framework = 'C:\Program Files (x86)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8.1'
 }
-if (-not (Test-Path (Join-Path $framework 'mscorlib.dll'))) { throw '.NET Framework 4.8 or 4.8.1 reference assemblies are required.' }
+$facades = Join-Path $framework 'Facades'
+if (-not (Test-Path (Join-Path $framework 'mscorlib.dll'))) {
+    # Some Game Bar build machines only have the in-place .NET 4.8 runtime.
+    # This local harness can use its assemblies; never change product targets.
+    $net = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full' -ErrorAction SilentlyContinue
+    if ($net.Release -lt 528040) { throw '.NET Framework 4.8 or newer is required.' }
+    $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
+    $facades = $framework
+    Write-Host "Custom sequence harness: using installed .NET Framework $($net.Version)."
+}
 $sdk = 'C:\Program Files (x86)\Windows Kits\10\UnionMetadata\10.0.26100.0\Windows.winmd'
 $vswhere = 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe'
 $vs = & $vswhere -latest -products * -property installationPath
@@ -51,10 +64,15 @@ $extraSources = @('Widget/Services/Styling/GameStyleService.cs', 'Widget/Service
     [IO.File]::WriteAllText($copy, "using ApplicationData = KillConfirmGameBar.Services.TestApplicationData;`n" + [IO.File]::ReadAllText((Join-Path $RepositoryRoot $_)))
     $copy
 }
-$references = @('mscorlib.dll','System.dll','System.Core.dll','System.Runtime.Serialization.dll','System.Xml.dll','System.IO.Compression.dll','System.IO.Compression.FileSystem.dll','Facades/System.Runtime.dll','Facades/System.Runtime.InteropServices.WindowsRuntime.dll') | ForEach-Object { '/r:' + (Join-Path $framework $_) }
+$references = @('mscorlib.dll','System.dll','System.Core.dll','System.Runtime.Serialization.dll','System.Xml.dll','System.IO.Compression.dll','System.IO.Compression.FileSystem.dll') | ForEach-Object { '/r:' + (Join-Path $framework $_) }
+$references += @('System.Runtime.dll','System.Runtime.InteropServices.WindowsRuntime.dll') | ForEach-Object { '/r:' + (Join-Path $facades $_) }
+$extraSources += Join-Path $RepositoryRoot 'Widget/Services/Runtime/KillEventModels.cs'
+$extraSources += Join-Path $RepositoryRoot 'Common/CalabiyauPacks.cs'
+$extraSources += Join-Path $RepositoryRoot 'Shared/Services/Styling/GameStyleService.Sanguosha.cs'
+$extraSources += Join-Path $RepositoryRoot 'Shared/Services/Settings/Games/SanguoshaGameplaySettingsStore.cs'
 $references += '/r:C:\Windows\Microsoft.NET\Framework64\v4.0.30319\System.Runtime.WindowsRuntime.dll'
 $exe = Join-Path $OutputDirectory 'CustomSequenceTests.exe'
-& $compiler /nologo /target:exe /langversion:latest /nostdlib+ "/out:$exe" "/r:$sdk" @references (Join-Path $RepositoryRoot 'Widget/Services/CustomModule/CustomSequenceFormat.cs') $servicePath @extraSources (Join-Path $RepositoryRoot 'Tests/CustomSequences/Harness.cs')
+& $compiler /nologo /target:exe /langversion:latest /define:WINDOWS_UWP /nostdlib+ "/out:$exe" "/r:$sdk" @references (Join-Path $RepositoryRoot 'Widget/Services/CustomModule/CustomSequenceFormat.cs') $servicePath @extraSources (Join-Path $RepositoryRoot 'Tests/CustomSequences/Harness.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Custom-sequence harness compilation failed.' }
 $fixtureRoot = Join-Path $OutputDirectory ([guid]::NewGuid().ToString('N'))
 & $exe $fixtureRoot

@@ -67,6 +67,110 @@ const DEFAULT_LOG_LEVEL: LevelFilter = if cfg!(debug_assertions) {
     LevelFilter::INFO
 };
 
+#[cfg(test)]
+mod simulation;
+
+fn create_state(args: &Args, control_token: String, stream_handle: crate::state::AudioDevice,
+    output_device_name: &str, preset: Preset, shutdown_tx: broadcast::Sender<()>) -> Arc<AppState> {
+    let initial_volume_percent = (args.volume.clamp(0.0, 2.0) * 100.0).round() as u32;
+    Arc::new(AppState {
+        gsi_order: tokio::sync::Mutex::new(()),
+        mutable: RwLock::new(Mutable {
+            local_evidence: Default::default(),
+            local_pov: false,
+            replay_pov: false,
+            legacy_pov: Default::default(),
+            targets: Default::default(),
+            paired_log_scope: None,
+            active_player: Default::default(),
+            viewpoints: Default::default(),
+            assist_at_death: None,
+            legacy_plant_owner: None,
+            pending_ct_credit: None,
+            active_observed_player_id: None,
+            last_effective_gsi_game_version: None,
+            last_bomb_state: None,
+            last_bomb_player: None,
+            last_round_bomb_state: None,
+            last_game_mode: None,
+            legacy_pending_kills: Default::default(),
+            cs2_local_log_round: 0,
+            cs2_local_log_round_kills: 0,
+        }),
+        control_token,
+        stream_handle,
+        last_audio_mix: AtomicU8::new(0),
+        current_output_device_name: RwLock::new(output_device_name.to_owned()),
+        selected_output_device_name: RwLock::new(args.device.clone()),
+        args: args.clone(),
+        preset: RwLock::new(preset),
+        volume_percent: AtomicU32::new(initial_volume_percent),
+        streak_gain_enabled: AtomicBool::new(true),
+        streak_gain_step_percent: AtomicU32::new(DEFAULT_STREAK_GAIN_STEP_PERCENT),
+        streak_gain_maximum_percent: AtomicU32::new(DEFAULT_STREAK_GAIN_MAXIMUM_PERCENT),
+        money_reward_mode: AtomicU8::new(MoneyRewardMode::DEFAULT.as_u8()),
+        crossfire_streak_mode: AtomicU8::new(CrossfireStreakMode::DEFAULT.as_u8()),
+        crossfire_streak_window_ms: AtomicU64::new(DEFAULT_CUSTOM_STREAK_WINDOW_MS),
+        crossfire_mode_active: AtomicBool::new(true),
+        shared_streak_mode: AtomicU8::new(CrossfireStreakMode::DEFAULT.as_u8()),
+        shared_streak_window_ms: AtomicU64::new(DEFAULT_CUSTOM_STREAK_WINDOW_MS),
+        shared_streak_mode_active: AtomicBool::new(false),
+        crossfire_first_kill_special_audio: AtomicBool::new(false),
+        crossfire_last_kill_special_audio: AtomicBool::new(false),
+        crossfire_headshot_special_audio_priority: AtomicBool::new(false),
+        crossfire_knife_special_audio_priority: AtomicBool::new(true),
+        crossfire_grenade_special_audio_priority: AtomicBool::new(true),
+        assist_audio_enabled: AtomicBool::new(false),
+        assist_audio_setting_active: AtomicBool::new(true),
+        sanguosha_priorities: std::array::from_fn(|_| AtomicBool::new(true)),
+        event_sound_settings: RwLock::new(EventSoundSettings::default()),
+        csol_voice_picks: RwLock::new(HashMap::new()),
+        csol_special_voice_priority: AtomicBool::new(false),
+        csol_last_kill_special_audio: AtomicBool::new(true),
+        dagoujiao_epic_kill_count: AtomicU32::new(5),
+        dagoujiao_headshot_priority: AtomicBool::new(false),
+        dagoujiao_initial_playback_speed_percent: AtomicU32::new(50),
+        dagoujiao_maximum_playback_speed_percent: AtomicU32::new(200),
+        dagoujiao_epic_playback_speed_percent: AtomicU32::new(100),
+        dagoujiao_audio_paths: RwLock::new(HashMap::from([
+            ("common".to_string(), "builtin:common.wav".to_string()),
+            ("epic".to_string(), "builtin:epic.wav".to_string()),
+            (
+                "headshot".to_string(),
+                "builtin:jiaojiaojiao.wav".to_string(),
+            ),
+        ])),
+        doubao_audio_paths: RwLock::new(HashMap::new()),
+        bomb_audio_enabled: AtomicBool::new(false),
+        bomb_audio_volume_percent: AtomicU32::new(50),
+        bomb_audio_initial_speed_percent: AtomicU32::new(DEFAULT_BOMB_AUDIO_INITIAL_SPEED_PERCENT),
+        bomb_audio_final_speed_percent: AtomicU32::new(DEFAULT_BOMB_AUDIO_FINAL_SPEED_PERCENT),
+        bomb_audio_generation: AtomicU64::new(0),
+        bomb_audio_sink: std::sync::Mutex::new(None),
+        stop_previous_kill_audio: AtomicBool::new(true),
+        kill_audio_sinks: std::sync::Mutex::new(Vec::new()),
+        spectated_kill_effects_enabled: AtomicBool::new(false),
+        replay_effects_enabled: AtomicBool::new(false),
+        controlled_bot_effects_enabled: AtomicBool::new(true),
+        bomb_audio_paths: std::sync::Mutex::new(Default::default()),
+        gsi_game_version: AtomicU8::new(GsiGameVersion::DEFAULT.as_u8()),
+        events: EventJournal::default(),
+        ui_process_ids: RwLock::new(Default::default()),
+        shutdown_tx,
+        gsi_posts: AtomicU64::new(0),
+        gsi_parse_errors: AtomicU64::new(0),
+        last_gsi_post_unix_ms: AtomicU64::new(0),
+        last_gsi_parse_error_unix_ms: AtomicU64::new(0),
+        legacy_bridge_connected: AtomicBool::new(false),
+        legacy_bridge_events: AtomicU64::new(0),
+        last_legacy_bridge_activity_unix_ms: AtomicU64::new(0),
+        cs2_local_bridge_connected: AtomicBool::new(false),
+        cs2_local_kill_pending: AtomicBool::new(false),
+        cs2_local_bridge_events: AtomicU64::new(0),
+        last_cs2_local_bridge_activity_unix_ms: AtomicU64::new(0),
+    })
+}
+
 pub(crate) async fn run(mut args: Args) -> Result<()> {
     service_log("service starting");
 
@@ -148,7 +252,7 @@ pub(crate) async fn run(mut args: Args) -> Result<()> {
     let (output_stream, output_device_name) =
         get_output_stream_with_name(&args.device).context("failed to get output stream")?;
     service_log("audio output stream ready");
-    let initial_volume_percent = (args.volume.clamp(0.0, 2.0) * 100.0).round() as u32;
+
 
     let preset_name = if let Some(variant) = &args.variant {
         format!("{}_v_{}", args.preset, variant)
@@ -168,94 +272,10 @@ pub(crate) async fn run(mut args: Args) -> Result<()> {
 
     let (shutdown_tx, shutdown_rx) = broadcast::channel(1);
 
-    let app_state = Arc::new(AppState {
-        mutable: RwLock::new(Mutable {
-            targets: Default::default(),
-            active_player: Default::default(),
-            active_observed_player_id: None,
-            last_effective_gsi_game_version: None,
-            last_bomb_state: None,
-            last_bomb_player: None,
-            last_round_bomb_state: None,
-            last_game_mode: None,
-            legacy_pending_kills: Default::default(),
-            last_cs2_gsi_kill_at: None,
-            cs2_local_log_round: 0,
-            cs2_local_log_round_kills: 0,
-            cs2_local_log_unconfirmed_kills: 0,
-        }),
-        control_token,
-        stream_handle: RwLock::new(output_stream),
-        last_audio_mix: AtomicU8::new(0),
-        current_output_device_name: RwLock::new(output_device_name.clone()),
-        selected_output_device_name: RwLock::new(args.device.clone()),
-        args: args.clone(),
-        preset: RwLock::new(preset),
-        volume_percent: AtomicU32::new(initial_volume_percent),
-        streak_gain_enabled: AtomicBool::new(true),
-        streak_gain_step_percent: AtomicU32::new(DEFAULT_STREAK_GAIN_STEP_PERCENT),
-        streak_gain_maximum_percent: AtomicU32::new(DEFAULT_STREAK_GAIN_MAXIMUM_PERCENT),
-        money_reward_mode: AtomicU8::new(MoneyRewardMode::DEFAULT.as_u8()),
-        crossfire_streak_mode: AtomicU8::new(CrossfireStreakMode::DEFAULT.as_u8()),
-        crossfire_streak_window_ms: AtomicU64::new(DEFAULT_CUSTOM_STREAK_WINDOW_MS),
-        crossfire_mode_active: AtomicBool::new(true),
-        shared_streak_mode: AtomicU8::new(CrossfireStreakMode::DEFAULT.as_u8()),
-        shared_streak_window_ms: AtomicU64::new(DEFAULT_CUSTOM_STREAK_WINDOW_MS),
-        shared_streak_mode_active: AtomicBool::new(false),
-        crossfire_first_kill_special_audio: AtomicBool::new(false),
-        crossfire_last_kill_special_audio: AtomicBool::new(false),
-        crossfire_headshot_special_audio_priority: AtomicBool::new(false),
-        crossfire_knife_special_audio_priority: AtomicBool::new(true),
-        crossfire_grenade_special_audio_priority: AtomicBool::new(true),
-        assist_audio_enabled: AtomicBool::new(false),
-        assist_audio_setting_active: AtomicBool::new(true),
-        sanguosha_priorities: std::array::from_fn(|_| AtomicBool::new(true)),
-        event_sound_settings: RwLock::new(EventSoundSettings::default()),
-        csol_voice_picks: RwLock::new(HashMap::new()),
-        csol_special_voice_priority: AtomicBool::new(false),
-        csol_last_kill_special_audio: AtomicBool::new(true),
-        dagoujiao_epic_kill_count: AtomicU32::new(5),
-        dagoujiao_headshot_priority: AtomicBool::new(false),
-        dagoujiao_initial_playback_speed_percent: AtomicU32::new(50),
-        dagoujiao_maximum_playback_speed_percent: AtomicU32::new(200),
-        dagoujiao_epic_playback_speed_percent: AtomicU32::new(100),
-        dagoujiao_audio_paths: RwLock::new(HashMap::from([
-            ("common".to_string(), "builtin:common.wav".to_string()),
-            ("epic".to_string(), "builtin:epic.wav".to_string()),
-            (
-                "headshot".to_string(),
-                "builtin:jiaojiaojiao.wav".to_string(),
-            ),
-        ])),
-        doubao_audio_paths: RwLock::new(HashMap::new()),
-        bomb_audio_enabled: AtomicBool::new(false),
-        bomb_audio_volume_percent: AtomicU32::new(50),
-        bomb_audio_initial_speed_percent: AtomicU32::new(DEFAULT_BOMB_AUDIO_INITIAL_SPEED_PERCENT),
-        bomb_audio_final_speed_percent: AtomicU32::new(DEFAULT_BOMB_AUDIO_FINAL_SPEED_PERCENT),
-        bomb_audio_generation: AtomicU64::new(0),
-        bomb_audio_sink: std::sync::Mutex::new(None),
-        stop_previous_kill_audio: AtomicBool::new(true),
-        kill_audio_sinks: std::sync::Mutex::new(Vec::new()),
-        spectated_kill_effects_enabled: AtomicBool::new(false),
-        replay_effects_enabled: AtomicBool::new(false),
-        controlled_bot_effects_enabled: AtomicBool::new(true),
-        bomb_audio_paths: std::sync::Mutex::new(Default::default()),
-        gsi_game_version: AtomicU8::new(GsiGameVersion::DEFAULT.as_u8()),
-        events: EventJournal::default(),
-        ui_process_ids: RwLock::new(Default::default()),
-        shutdown_tx,
-        gsi_posts: AtomicU64::new(0),
-        gsi_parse_errors: AtomicU64::new(0),
-        last_gsi_post_unix_ms: AtomicU64::new(0),
-        last_gsi_parse_error_unix_ms: AtomicU64::new(0),
-        legacy_bridge_connected: AtomicBool::new(false),
-        legacy_bridge_events: AtomicU64::new(0),
-        last_legacy_bridge_activity_unix_ms: AtomicU64::new(0),
-        cs2_local_bridge_connected: AtomicBool::new(false),
-        cs2_local_kill_pending: AtomicBool::new(false),
-        cs2_local_bridge_events: AtomicU64::new(0),
-        last_cs2_local_bridge_activity_unix_ms: AtomicU64::new(0),
-    });
+    let stream = RwLock::new(output_stream);
+    #[cfg(test)]
+    let stream = crate::state::AudioDevice(Some(stream));
+    let app_state = create_state(&args, control_token, stream, &output_device_name, preset, shutdown_tx);
 
     service_log(&format!("active audio device: {}", output_device_name));
 
@@ -288,7 +308,17 @@ pub(crate) async fn run(mut args: Args) -> Result<()> {
         });
     }
 
-    let app = Router::new()
+    // listener was already bound by bind_with_fallback above; axum::serve takes
+    // over from here until graceful shutdown.
+    axum::serve(listener, service_router(app_state))
+        .with_graceful_shutdown(shutdown_signal(shutdown_rx))
+        .await?;
+
+    Ok(())
+}
+
+fn service_router(app_state: Arc<AppState>) -> Router {
+    Router::new()
         .route("/", post(update))
         .route("/events", get(events_poll))
         .route("/health", get(health))
@@ -374,15 +404,7 @@ pub(crate) async fn run(mut args: Args) -> Result<()> {
         .layer(middleware::from_fn_with_state(
             app_state,
             require_control_token,
-        ));
-
-    // listener was already bound by bind_with_fallback above; axum::serve takes
-    // over from here until graceful shutdown.
-    axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown_signal(shutdown_rx))
-        .await?;
-
-    Ok(())
+        ))
 }
 
 async fn exit_all_handler(State(app_state): State<Arc<AppState>>) -> StatusCode {

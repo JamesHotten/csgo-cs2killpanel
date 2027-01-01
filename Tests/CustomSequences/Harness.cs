@@ -50,6 +50,10 @@ namespace KillConfirmGameBar.Services
         public TestSettings LocalSettings = new TestSettings();
     }
     public sealed class TestSettings { public TestValues Values = new TestValues(); }
+    internal static class GameSourceSettingsStore
+    {
+        public static TestValues CombatSettings => TestApplicationData.Current.LocalSettings.Values;
+    }
     public sealed class TestValues : Dictionary<string, object>
     {
         public new object this[string key] { get => TryGetValue(key, out object value) ? value : null; set => base[key] = value; }

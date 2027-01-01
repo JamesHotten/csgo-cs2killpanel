@@ -21,7 +21,8 @@ namespace KillConfirmGameBar
             }
 
             IconPackItem item = await PackCatalogService.RefreshImportedIconPackCapabilitiesAsync(iconPack);
-            if (!string.Equals(iconPack, GetSelectedIconPack(), StringComparison.OrdinalIgnoreCase)) return;
+            if (!_isPageActive || _shutdownRequested || !IsPackSettingValidForStyle(iconPack, GameStyleService.Current)
+                || !string.Equals(iconPack, GetSelectedIconPack(), StringComparison.OrdinalIgnoreCase)) return;
             bool hasKillFx = item?.HasKillFxOverlay == true;
             bool hasEliteOverlay = item?.HasEliteOverlay == true;
             bool hasWeaponBadgeOverlay = item?.HasWeaponBadgeOverlay == true;

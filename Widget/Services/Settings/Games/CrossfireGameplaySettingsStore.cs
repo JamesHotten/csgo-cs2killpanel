@@ -3,6 +3,32 @@ using Windows.Storage;
 
 namespace KillConfirmGameBar.Services
 {
+    // Kept separate so saving a CF profile never overwrites the global switch.
+    internal static class WallshotSettingsStore
+    {
+        private const string EnabledKey = "WallshotDisplayEnabled";
+        private const string BadgeKey = "WallshotBadgeEnabled";
+        private const string PriorityKey = "CrossfireWallshotSpecialIconPriority";
+
+        public static bool Enabled
+        {
+            get => CrossfireGameplaySettingsStore.ReadBoolean(ApplicationData.Current.LocalSettings.Values[EnabledKey], true);
+            set => ApplicationData.Current.LocalSettings.Values[EnabledKey] = value;
+        }
+
+        public static bool BadgeEnabled
+        {
+            get => CrossfireGameplaySettingsStore.ReadBoolean(ApplicationData.Current.LocalSettings.Values[BadgeKey], true);
+            set => ApplicationData.Current.LocalSettings.Values[BadgeKey] = value;
+        }
+
+        public static bool CrossfirePriority
+        {
+            get => CrossfireGameplaySettingsStore.ReadBoolean(ApplicationData.Current.LocalSettings.Values[PriorityKey], false);
+            set => ApplicationData.Current.LocalSettings.Values[PriorityKey] = value;
+        }
+    }
+
     internal sealed class CrossfireGameplaySettingsValues
     {
         public string StreakMode { get; set; }
@@ -85,7 +111,7 @@ namespace KillConfirmGameBar.Services
             return SharedStreakSettingsStore.Normalize(value);
         }
 
-        private static bool ReadBoolean(object value, bool fallback)
+        internal static bool ReadBoolean(object value, bool fallback)
         {
             if (value is bool boolValue)
             {

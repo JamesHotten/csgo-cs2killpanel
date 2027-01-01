@@ -1,6 +1,7 @@
 #[derive(Debug, Deserialize)]
 pub struct TestEventQuery {
     pub headshot: Option<bool>,
+    pub wallshot: Option<bool>,
     pub knife: Option<bool>,
     pub grenade: Option<bool>,
     pub assist: Option<bool>,
@@ -25,6 +26,7 @@ pub struct EventsPollQuery {
     pub after: Option<u64>,
     pub wait_ms: Option<u64>,
     pub skip_backlog: Option<bool>,
+    pub opened_ms: Option<u64>,
 }
 
 const MAX_EVENT_POLL_WAIT_MS: u64 = 8_000;

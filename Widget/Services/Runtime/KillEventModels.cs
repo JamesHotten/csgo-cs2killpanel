@@ -45,6 +45,7 @@ namespace KillConfirmGameBar.Services
         public string EventChannel { get; set; }
         public int KillCount { get; set; }
         public bool IsHeadshot { get; set; }
+        public bool IsWallshot { get; set; }
         public bool IsKnifeKill { get; set; }
         public bool IsGrenadeKill { get; set; }
         public bool IsFirstKill { get; set; }
@@ -193,6 +194,7 @@ namespace KillConfirmGameBar.Services
         private static bool IsEconomyKind(string eventKind)
         {
             return string.Equals(eventKind, "round_win", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(eventKind, "ct_team_bonus", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(eventKind, "round_loss", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(eventKind, "bomb_plant", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(eventKind, "bomb_defuse", StringComparison.OrdinalIgnoreCase)

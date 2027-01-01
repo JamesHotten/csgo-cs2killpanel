@@ -163,6 +163,12 @@ fn sanguosha_stays_silent_for_events_the_game_never_voices() {
     economy.event_channel = crate::state::EventChannel::Economy;
     economy.event_kind = Some("bomb_plant".to_string());
     assert!(manifest.resolve_audio(&economy, "sounds/sanguosha").is_empty());
+    economy.kill_count = 0;
+    economy.play_main_audio = false;
+    economy.event_kind = Some("bomb_defuse".into());
+    let defuse = manifest.resolve_audio(&economy, "sounds/sanguosha");
+    assert_eq!(defuse.len(), 1);
+    assert!(defuse[0].path.ends_with("podi.mp3"));
     let mut muted = sanguosha_context(3);
     muted.play_main_audio = false;
     assert!(manifest.resolve_audio(&muted, "sounds/sanguosha").is_empty());

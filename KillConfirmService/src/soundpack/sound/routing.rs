@@ -11,7 +11,7 @@ fn manifest_slot_pick(manifest: &PackManifest, slot: &str) -> Option<String> {
         .and_then(|files| files.pick_audio(None).map(|s| s.to_string()))
 }
 
-fn is_pack_style(preset_name: &str, manifest: Option<&PackManifest>, expected_style: &str) -> bool {
+pub(crate) fn is_pack_style(preset_name: &str, manifest: Option<&PackManifest>, expected_style: &str) -> bool {
     preset_name.eq_ignore_ascii_case(expected_style)
         || manifest
             .and_then(|value| value.game_style.as_deref())

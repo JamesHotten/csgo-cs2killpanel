@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using KillConfirmGameBar.Services;
 using Windows.Data.Json;
@@ -11,7 +12,10 @@ namespace KillConfirmGameBar
 {
     public sealed partial class KillConfirmWidgetPage
     {
-        private void LoadVoicePackSetting()
+        private readonly SemaphoreSlim _voiceSyncLock = new SemaphoreSlim(1, 1);
+        private int _voiceSyncRevision;
+
+        private bool LoadVoicePackSetting()
         {
             GameStyleMode style = GameStyleService.Current;
             string preset = LoadPackSettingForStyle(
@@ -27,14 +31,23 @@ namespace KillConfirmGameBar
 
             preset = NormalizeVoicePackPreset(preset);
             SelectVoicePackPreset(preset);
-            preset = GetSelectedVoicePackPreset();
+            // A temporarily missing pack can fall back for playback, but not
+            // replace the saved preference. Mirror only an actual match.
+            if (!string.Equals(preset, GetSelectedVoicePackPreset(), StringComparison.OrdinalIgnoreCase))
+                return false;
             SavePackSettingForStyle(VoicePackSettingKey, style, preset);
+            return true;
         }
 
         private async Task SyncSelectedVoicePackAsync()
         {
+            // The service changes preset on POST, not when the UI gets its reply.
+            // Serialize sends, and drop superseded work before entering the service.
+            int revision = ++_voiceSyncRevision;
+            await _voiceSyncLock.WaitAsync();
             try
             {
+                if (revision != _voiceSyncRevision || !_isPageActive || _shutdownRequested) return;
                 GameStyleMode requestStyle = GameStyleService.Current;
                 string preset = GetEffectiveSelectedVoicePackPreset();
                 if (string.IsNullOrWhiteSpace(preset))
@@ -60,20 +73,24 @@ namespace KillConfirmGameBar
                     request.Stringify(),
                     UnicodeEncoding.Utf8,
                     "application/json"))
-                using (HttpResponseMessage response = await client.PostAsync(SoundPackUri, content))
                 {
-                    if (response.IsSuccessStatusCode)
+                    if (revision != _voiceSyncRevision || !_isPageActive || _shutdownRequested
+                        || requestStyle != GameStyleService.Current
+                        || !string.Equals(preset, GetEffectiveSelectedVoicePackPreset(), StringComparison.OrdinalIgnoreCase))
+                        return;
+                    using (HttpResponseMessage response = await client.PostAsync(SoundPackUri, content))
                     {
+                        if (!response.IsSuccessStatusCode)
+                        {
+                            App.Log("Voice pack sync failed: HTTP " + (int)response.StatusCode);
+                            return;
+                        }
                         string responseText = await response.Content.ReadAsStringAsync();
+                        if (revision != _voiceSyncRevision || !_isPageActive || _shutdownRequested
+                            || requestStyle != GameStyleService.Current) return;
                         ApplyVoicePackResponse(responseText, requestStyle, preset);
                         if (requestStyle == GameStyleMode.Dagoujiao)
-                        {
                             await DagoujiaoSettingsStore.SyncActiveVoicePackAudioAsync(preset);
-                        }
-                    }
-                    else
-                    {
-                        App.Log("Voice pack sync failed: HTTP " + (int)response.StatusCode);
                     }
                 }
             }
@@ -81,18 +98,23 @@ namespace KillConfirmGameBar
             {
                 App.Log("Voice pack sync failed without changing SVC health: " + ex);
             }
+            finally
+            {
+                _voiceSyncLock.Release();
+            }
         }
 
         private string GetSelectedVoicePackPreset()
         {
+            GameStyleMode style = GameStyleService.Current;
             if (PackTestSectionView.VoicePackSelector.SelectedItem is ComboBoxItem item
                 && item.Tag is string tag
-                && tag != PackLibraryNavigation.AddMoreTag)
+                && tag != PackLibraryNavigation.AddMoreTag
+                && IsPackSettingValidForStyle(tag, style))
             {
                 return tag;
             }
 
-            GameStyleMode style = GameStyleService.Current;
             return LoadPackSettingForStyle(
                 VoicePackSettingKey,
                 style,

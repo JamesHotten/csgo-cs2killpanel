@@ -1,4 +1,16 @@
     #[test]
+    fn audio_trace_distinguishes_queued_layers_partial_failures_and_skips() {
+        use super::audio_queue_stage;
+
+        assert_eq!(audio_queue_stage(&[], false), "skip_empty");
+        assert_eq!(audio_queue_stage(&[Ok(()), Ok(())], true), "queued_sink");
+        assert_eq!(audio_queue_stage(&[Ok(())], false), "queued_mixer");
+        let failure = || Err(anyhow::anyhow!("private file name"));
+        assert_eq!(audio_queue_stage(&[failure()], false), "error");
+        assert_eq!(audio_queue_stage(&[Ok(()), failure()], true), "partial_error");
+    }
+
+    #[test]
     fn interrupt_group_keeps_layers_parallel_and_stops_the_previous_event_together() {
         use rodio::Source;
         use std::sync::{Arc, Mutex};
@@ -6,7 +18,8 @@
 
         let (mixer, mut mixer_source) = rodio::mixer::mixer(2, 48_000);
         let active = Mutex::new(Vec::new());
-        let first = install_kill_sink_group(&active, &mixer, 2).expect("install first group");
+        let (first, stopped) = install_kill_sink_group(&active, &mixer, 2).expect("install first group");
+        assert!(!stopped);
         assert_eq!(first.len(), 2);
         assert!(!Arc::ptr_eq(&first[0], &first[1]));
 
@@ -15,7 +28,8 @@
             assert!(!sink.empty());
         }
 
-        let second = install_kill_sink_group(&active, &mixer, 2).expect("install second group");
+        let (second, stopped) = install_kill_sink_group(&active, &mixer, 2).expect("install second group");
+        assert!(stopped);
         for _ in 0..128 {
             let _ = mixer_source.next();
         }
@@ -24,6 +38,9 @@
         assert_eq!(tracked.len(), 2);
         assert!(Arc::ptr_eq(&tracked[0], &second[0]));
         assert!(Arc::ptr_eq(&tracked[1], &second[1]));
+        drop(tracked);
+        let (_, stopped) = install_kill_sink_group(&active, &mixer, 1).expect("replace idle group");
+        assert!(!stopped, "idle sinks are not evidence of an interruption");
     }
 
     #[test]

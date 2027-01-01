@@ -361,6 +361,7 @@ namespace KillConfirmGameBar
 
         private void OnControlPanelStateTimerTick(object sender, object e)
         {
+            if (!_isPageActive || _shutdownRequested) return;
             SyncWidgetPresentationState();
             if (_loadedCfgRevision != Volatile.Read(ref _cfgRevision) || !string.Equals(
                     _loadedCsGameVersion,
@@ -379,6 +380,7 @@ namespace KillConfirmGameBar
 
         private void OnStatusHintTimerTick(object sender, object e)
         {
+            if (!_isPageActive || _shutdownRequested) return;
             AdvanceStatusHint();
         }
 

@@ -18,10 +18,8 @@
     <FileAlignment>512</FileAlignment>
     <ProjectTypeGuids>{A5A43C5B-DE2A-4C0C-9213-0A381AF9435A};{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}</ProjectTypeGuids>
     <WindowsXamlEnableOverview>true</WindowsXamlEnableOverview>
-    <AppxPackageSigningEnabled>true</AppxPackageSigningEnabled>
-    <PackageCertificateKeyFile>KillConfirmGameBar_TemporaryKey.pfx</PackageCertificateKeyFile>
-    <PackageCertificatePassword>test</PackageCertificatePassword>
-    <PackageCertificateThumbprint>C00A9CB110C12787AD185DF8F6D631908F07526E</PackageCertificateThumbprint>
+    <!-- Build-DevPackage signs the finished bundle with the explicitly selected certificate. -->
+    <AppxPackageSigningEnabled>false</AppxPackageSigningEnabled>
     <RestoreProjectStyle>PackageReference</RestoreProjectStyle>
   </PropertyGroup>
 
@@ -227,6 +225,7 @@
     <Compile Include="Pages\KillConfirmWidget\Settings\KillConfirmWidgetPage.VisualSettings.cs" />
     <Compile Include="Pages\KillConfirmWidget\Settings\KillConfirmWidgetPage.VisualSettings.Placement.cs" />
     <Compile Include="Pages\KillConfirmWidget\Settings\KillConfirmWidgetPage.MoneySettings.cs" />
+    <Compile Include="Controls\Animations\Core\WidgetSurface.cs" />
     <Compile Include="Controls\Animations\Core\KillConfirmAnimation.xaml.cs">
       <DependentUpon>KillConfirmAnimation.xaml</DependentUpon>
     </Compile>
@@ -481,6 +480,7 @@
     </Compile>
     <Compile Include="Services\Runtime\KillEventClient.cs" />
     <Compile Include="Services\Runtime\KillEventModels.cs" />
+    <Compile Include="Services\Runtime\R17WidgetTrace.cs" />
     <Compile Include="Services\Runtime\LocalServiceAuth.cs" />
     <Compile Include="Services\Runtime\LocalServiceEndpoints.cs" />
     <Compile Include="Services\Settings\General\PortSettingsStore.cs" />

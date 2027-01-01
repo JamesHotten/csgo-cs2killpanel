@@ -31,6 +31,22 @@
             grenade_priority: true,
         };
 
+        let mut assist = make_ctx(1);
+        assist.is_assist = true;
+        let fallback = manifest.resolve_audio(&assist, &base_dir);
+        assert_eq!(fallback.len(), 1);
+        assert!(fallback[0].path.ends_with("1.wav"));
+        let mut custom = manifest.clone();
+        custom.audio.as_mut().unwrap().slots.insert("assist".into(),
+            crate::soundpack::manifest::SlotFiles::Single("assist.wav".into()));
+        assert!(custom.resolve_audio(&assist, &base_dir)[0].path.ends_with("assist.wav"));
+        let mut delayed = make_ctx(5);
+        delayed.is_last_kill = true;
+        delayed.play_main_audio = false;
+        delayed.event_kind = Some("kill_confirmation".into());
+        delayed.is_grenade_kill = true;
+        assert!(manifest.resolve_audio(&delayed, &base_dir).is_empty());
+
         // Tier 3 -> 3.wav
         let tier3 = manifest.resolve_audio(&make_ctx(3), &base_dir);
         assert!(tier3[0].path.ends_with("3.wav"), "{}", tier3[0].path);

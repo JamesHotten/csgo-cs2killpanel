@@ -207,6 +207,23 @@ const STANDARD_SLOT_STEMS: &[(&str, &[&str])] = &[
     ("victory", &["victory", "battle_win", "ww_battle_end_win"]),
 ];
 
+fn is_slot_variant(file_stem: &str, stem: &str) -> bool {
+    // Split on the ASCII separator, not a byte offset into a localized name.
+    file_stem.split_once("__").is_some_and(|(prefix, variant)| {
+        !variant.is_empty() && prefix.eq_ignore_ascii_case(stem)
+    })
+}
+
+#[test]
+fn slot_variants_handle_non_ascii_file_names() {
+    assert!(!is_slot_variant("首杀", "1"));
+    assert!(!is_slot_variant("1爆头", "1"));
+    assert!(!is_slot_variant("1__", "1"));
+    assert!(!is_slot_variant("10__甲", "1"));
+    assert!(is_slot_variant("1__甲", "1"));
+    assert!(is_slot_variant("HeadShot__爆头__2", "headshot"));
+}
+
 fn find_slot_files_in_dir(dir_path: &Path, stems: &[&str]) -> Option<SlotFiles> {
     let entries = fs::read_dir(dir_path).ok()?;
     let mut file_names: Vec<String> = Vec::new();
@@ -251,10 +268,7 @@ fn find_slot_files_in_dir(dir_path: &Path, stems: &[&str]) -> Option<SlotFiles> 
                 None => continue,
             };
 
-            if file_stem.len() > stem.len() + 2
-                && file_stem[..stem.len()].eq_ignore_ascii_case(stem)
-                && &file_stem[stem.len()..stem.len() + 2] == "__"
-            {
+            if is_slot_variant(file_stem, stem) {
                 if !matched_files.iter().any(|m| m.eq_ignore_ascii_case(name)) {
                     matched_files.push(name.clone());
                 }
@@ -843,6 +857,7 @@ impl PackManifest {
         };
 
         let mut entries = Vec::new();
+        let is_csol = self.game_style.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("csol"));
         let base = if base_dir.is_empty() {
             String::new()
         } else if base_dir.ends_with('/') || base_dir.ends_with('\\') {
@@ -883,7 +898,20 @@ impl PackManifest {
                         .or_else(|| ctx.voice_picks.get(slot))
                         .map(String::as_str);
 
-                    if let Some(filename) = slot_files.pick_audio(preferred) {
+                    // A reset streak or a lone final kill isn't an opening kill.
+                    // Keep authored single-file packs and explicit voice selections intact.
+                    let filename = slot_files.pick_audio(preferred).map(|file| {
+                        if is_csol && slot == "kill_1" && !ctx.is_first_kill
+                            && file.eq_ignore_ascii_case("Firstkill.wav")
+                            && !preferred.is_some_and(|p| p.eq_ignore_ascii_case(file))
+                        {
+                            return slot_files.as_slice().iter()
+                                .find(|other| !other.eq_ignore_ascii_case(file))
+                                .map(String::as_str).unwrap_or(file);
+                        }
+                        file
+                    });
+                    if let Some(filename) = filename {
                         // Defaults supplied while loading an older custom pack
                         // live in the installed sounds folder, not its directory.
                         let path = if Path::new(filename).is_absolute() {
@@ -917,6 +945,12 @@ impl PackManifest {
 
         let game_style = self.game_style.as_deref().unwrap_or_default();
         let is_valorant = game_style.eq_ignore_ascii_case("valorant");
+        if ctx.event_kind.as_deref() == Some("kill_confirmation") {
+            if ctx.is_last_kill && (is_csol || game_style.eq_ignore_ascii_case("crossfire")) {
+                push_slot(&mut entries, "first_and_last", Some("last"));
+            }
+            return entries;
+        }
         let is_custommodule = game_style.eq_ignore_ascii_case("custommodule");
         let is_character_voice = self.audio_kind.as_deref().is_some_and(|kind| {
             kind.eq_ignore_ascii_case("character_voice") || kind.eq_ignore_ascii_case("voice")
@@ -1595,6 +1629,12 @@ impl PackManifest {
         // Valorant always uses the numbered kill cue as the base layer, starting
         // at kill 1. A headshot adds headshot.wav to that same event group; it
         // never replaces the numbered cue.
+        if is_valorant && ctx.is_assist {
+            if !push_slot(&mut entries, "assist", None) && ctx.play_main_audio {
+                push_slot(&mut entries, "kill_1", None);
+            }
+            return entries;
+        }
         if is_valorant && ctx.play_main_audio && ctx.kill_count >= 1 {
             // Native external packs can provide an overkill cue. An absent,
             // empty or stale optional sixth slot must preserve the old tier-5
@@ -1689,14 +1729,19 @@ impl PackManifest {
             return entries;
         }
 
-        let is_csol = game_style.eq_ignore_ascii_case("csol");
+        // CSOL's shared slot means Revenge, not a grenade. With no grenade
+        // cue, continue through normal final-kill and streak selection.
+        if is_csol && ctx.is_grenade_kill && push_slot(&mut entries, "grenade", None) {
+            push_overlay_if_enabled(&mut entries, "grenade");
+            return entries;
+        }
         let is_crossfire = game_style.eq_ignore_ascii_case("crossfire");
         let crossfire_special_kill =
             is_crossfire && (ctx.is_knife_kill || ctx.is_grenade_kill || ctx.is_headshot);
 
         // CF special-kill choices apply even on the first/last kill. Other
         // styles retain their existing grenade and first/last-kill rules.
-        if ctx.is_grenade_kill && (!is_crossfire || ctx.kill_count <= 1 || ctx.grenade_priority) {
+        if !is_csol && ctx.is_grenade_kill && (!is_crossfire || ctx.kill_count <= 1 || ctx.grenade_priority) {
             if !push_slot(&mut entries, "grenade", None) {
                 if !push_slot(&mut entries, "first_and_last", None) {
                     push_slot(&mut entries, "kill_1", None);
@@ -1722,8 +1767,7 @@ impl PackManifest {
 
         // 3. Assist — event voice pack slot. Falls back to the normal kill
         // voice (kill_1) when no dedicated assist audio is provided, matching
-        // the prior assist-routing behavior. Existing CF/CSOL packs have no
-        // "assist" slot so they keep playing kill_1 unchanged.
+        // the prior assist-routing behavior. CSOL supplies its own Assist.wav.
         if ctx.is_assist {
             if !push_slot(&mut entries, "assist", None) {
                 push_slot(&mut entries, "kill_1", None);

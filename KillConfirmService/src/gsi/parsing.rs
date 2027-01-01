@@ -25,13 +25,13 @@ fn parse_gsi_body_with_version(
     body: &[u8],
     configured_game_version: GsiGameVersion,
 ) -> Result<(Body, GsiGameVersion), GsiBodyError> {
-    parse_gsi_frame(body, configured_game_version).map(|(data, game, _)| (data, game))
+    parse_gsi_frame(body, configured_game_version).map(|(data, game, ..)| (data, game))
 }
 
 fn parse_gsi_frame(
     body: &[u8],
     configured_game_version: GsiGameVersion,
-) -> Result<(Body, GsiGameVersion, targets::Roster), GsiBodyError> {
+) -> Result<(Body, GsiGameVersion, targets::Roster, u32), GsiBodyError> {
     let mut value: serde_json::Value = serde_json::from_slice(body)?;
     let game_version = detect_gsi_game_version(&value).unwrap_or(configured_game_version);
     let valid_auth = match game_version {
@@ -44,22 +44,36 @@ fn parse_gsi_frame(
 
     // Read raw health before sanitizing: missing or invalid health is not a death.
     let roster = targets::roster(&value);
+    let total = targets::round_kills(&value);
     match game_version {
         GsiGameVersion::Cs2 => {
+            if let Some(v) = value.pointer_mut("/provider/version") {
+                if let Some(n) = v.as_str().and_then(|s| s.parse::<u64>().ok()) { *v = n.into(); }
+            }
             normalize_cs2_map_mode(&mut value);
             sanitize_cs2_numeric_fields(&mut value);
             // Some feeds omit mandatory armor/equipment fields for other players.
             // Do not manufacture those values or drop the POV's valid kill frame.
             if value.get("allplayers").is_some() {
                 if let Ok(data) = <Body as serde::Deserialize>::deserialize(&value) {
-                    return Ok((data, game_version, roster));
+                    return Ok((data, game_version, roster, total));
                 }
                 value.as_object_mut().unwrap().remove("allplayers");
             }
-            Ok((serde_json::from_value(value)?, game_version, roster))
+            // Some Source 2 feeds with the old provider name also include
+            // extra fields rejected by the strict model. Keep the established
+            // compatibility decoder, but never change auth or economy version.
+            let data = match <Body as serde::Deserialize>::deserialize(&value) {
+                Ok(data) => data,
+                Err(_) if value.pointer("/provider/name").and_then(|n| n.as_str())
+                    .is_some_and(|name| name.to_ascii_lowercase().contains("global offensive")) =>
+                    crate::csgo_legacy::parse_body(value)?,
+                Err(error) => return Err(error.into()),
+            };
+            Ok((data, game_version, roster, total))
         }
         GsiGameVersion::CsgoLegacy => {
-            Ok((crate::csgo_legacy::parse_body(value)?, game_version, roster))
+            Ok((crate::csgo_legacy::parse_body(value)?, game_version, roster, total))
         }
     }
 }
@@ -80,12 +94,40 @@ fn detect_gsi_game_version(value: &serde_json::Value) -> Option<GsiGameVersion> 
         .to_ascii_lowercase();
 
     if name.contains("global offensive") {
-        Some(GsiGameVersion::CsgoLegacy)
+        // Source 2 can retain the original provider name. Compare the dotted
+        // patch version encoded as digits, not appid (both games use 730).
+        let build = provider.get("version").and_then(|v| v.as_u64()
+            .or_else(|| v.as_str()?.parse().ok()));
+        match build {
+            Some(14000..) => Some(GsiGameVersion::Cs2),
+            Some(13000..=13999) => Some(GsiGameVersion::CsgoLegacy),
+            _ if cs2_is_only_client() => Some(GsiGameVersion::Cs2),
+            _ => Some(GsiGameVersion::CsgoLegacy),
+        }
     } else if name.contains("counter-strike 2") || name.contains("counter strike 2") {
         Some(GsiGameVersion::Cs2)
     } else {
         None
     }
+}
+
+fn cs2_is_only_client() -> bool {
+    use crate::infrastructure::process::{system_process_ids, process_image_path};
+    static CACHE: std::sync::Mutex<Option<(Instant, bool)>> = std::sync::Mutex::new(None);
+    let Ok(mut cache) = CACHE.lock() else { return false };
+    if let Some((when, result)) = *cache {
+        if when.elapsed() < Duration::from_secs(3) { return result; }
+    }
+    let mut cs2 = false;
+    let mut legacy = false;
+    for path in system_process_ids().into_iter().filter_map(process_image_path) {
+        if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
+            cs2 |= name.eq_ignore_ascii_case("cs2.exe");
+            legacy |= name.eq_ignore_ascii_case("csgo.exe");
+        }
+    }
+    *cache = Some((Instant::now(), cs2 && !legacy));
+    cs2 && !legacy
 }
 
 // gsi-cs2 models map.mode as a closed enum. CS2 has added modes such as

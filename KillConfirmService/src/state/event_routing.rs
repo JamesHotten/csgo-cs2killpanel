@@ -80,7 +80,7 @@ impl EventChannel {
             .to_ascii_lowercase()
             .as_str()
         {
-            "round_win" | "round_loss" | "bomb_plant" | "bomb_defuse" | "hostage_interact"
+            "round_win" | "round_loss" | "ct_team_bonus" | "bomb_plant" | "bomb_defuse" | "hostage_interact"
             | "hostage_rescue" => Self::Economy,
             _ => Self::Combat,
         }

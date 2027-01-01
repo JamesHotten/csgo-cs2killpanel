@@ -46,12 +46,15 @@ namespace KillConfirmGameBar.Controls
             CanvasBitmap special = GetCsolSpecialBitmap(asset);
             if (special != null)
             {
+                // Match the built-in FIRST KILL's 25px letter height and baseline.
+                bool builtInLast = asset.SpecialKey == "lastkill"
+                    && special.SizeInPixels.Width == 2170 && special.SizeInPixels.Height == 725;
                 DrawCsolCenteredImage(
                     drawingSession,
                     special,
                     CsolFrameWidth / 2.0,
-                    190,
-                    460,
+                    builtInLast ? 199 : 190,
+                    builtInLast ? 288 : 460,
                     150,
                     alpha);
             }
@@ -67,6 +70,8 @@ namespace KillConfirmGameBar.Controls
                     return asset.Melee;
                 case "revenge":
                     return asset.Revenge;
+                case "lastkill":
+                    return asset.LastKill;
                 case "firstkill":
                     return asset.FirstKill;
                 case "assist":

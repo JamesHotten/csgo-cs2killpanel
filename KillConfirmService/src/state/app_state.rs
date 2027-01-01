@@ -4,6 +4,7 @@ pub struct PendingLastKill {
     pub confirmation_frames_remaining: u8,
     pub kill_count: u16,
     pub is_headshot: bool,
+    pub is_wallshot: bool,
     pub is_knife_kill: bool,
     pub is_grenade_kill: bool,
     pub weapon_badge_key: Option<String>,
@@ -28,10 +29,25 @@ pub struct BombAudioPaths {
     pub defused: String,
 }
 
+#[cfg(not(test))]
+pub type AudioDevice = RwLock<OutputStream>;
+
+#[cfg(test)]
+pub struct AudioDevice(pub Option<RwLock<OutputStream>>);
+
+#[cfg(test)]
+impl std::ops::Deref for AudioDevice {
+    type Target = RwLock<OutputStream>;
+    fn deref(&self) -> &Self::Target {
+        self.0.as_ref().expect("offline simulation must not access an audio device")
+    }
+}
+
 pub struct AppState {
+    pub gsi_order: tokio::sync::Mutex<()>,
     pub mutable: RwLock<Mutable>,
     pub control_token: String,
-    pub stream_handle: RwLock<OutputStream>,
+    pub stream_handle: AudioDevice,
     pub last_audio_mix: AtomicU8,
     pub current_output_device_name: RwLock<String>,
     pub selected_output_device_name: RwLock<String>,

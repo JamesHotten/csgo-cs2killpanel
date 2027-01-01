@@ -20,18 +20,18 @@ namespace KillConfirmGameBar.Controls
         private const double ValorantMaxCanvasPixelHeight = 3072;
         private const double ValorantMaxCanvasPixelArea = 12000000;
 
-        private void OnSpriteCanvasDraw(CanvasControl sender, CanvasDrawEventArgs args)
+        private void OnSpriteCanvasDraw(CanvasDrawingSession session)
         {
-            args.DrawingSession.Clear(Colors.Transparent);
+            session.Clear(Colors.Transparent);
             bool usesAppearanceEffect = Math.Abs(_appearanceBrightness - 1.0) > 0.001
                 || Math.Abs(_appearanceContrast - 1.0) > 0.001;
             if (!usesAppearanceEffect)
             {
-                DrawCurrentAnimationFrameWithResolutionScale(args.DrawingSession);
+                DrawCurrentAnimationFrameWithResolutionScale(session);
                 return;
             }
 
-            using (var commandList = new CanvasCommandList(sender.Device))
+            using (var commandList = new CanvasCommandList(session.Device))
             {
                 using (CanvasDrawingSession effectSourceSession = commandList.CreateDrawingSession())
                 {
@@ -47,7 +47,7 @@ namespace KillConfirmGameBar.Controls
                     ClampOutput = true
                 })
                 {
-                    args.DrawingSession.DrawImage(appearanceEffect);
+                    session.DrawImage(appearanceEffect);
                 }
             }
         }
@@ -101,8 +101,7 @@ namespace KillConfirmGameBar.Controls
                     (float)((_currentCodeAsset.FrameHeight - CodeKillFrameHeight) / 2)) * prior;
                 try
                 {
-                    if (_mainAnimationStyle == 2) DrawCrossfireStyle2(drawingSession, _playbackClock.Elapsed.TotalMilliseconds);
-                    else DrawCode2KillFrame(drawingSession, _currentFrame);
+                    DrawCodeFrame(drawingSession);
                 }
                 finally { drawingSession.Transform = prior; }
                 return;
@@ -163,6 +162,36 @@ namespace KillConfirmGameBar.Controls
             {
                 DrawDeltaForceHudFrame(drawingSession);
             }
+        }
+
+        private void DrawCodeFrame(CanvasDrawingSession session)
+        {
+            double elapsed = _playbackClock.Elapsed.TotalMilliseconds;
+            // Invalidate only requests a draw. If Win2D missed the entire entry
+            // while the UI was busy, give this mark a visible lifetime from its
+            // first draw, but never revive expired or already drawn animations.
+            if (_pendingCodeDraw != null && _playbackClock.IsRunning
+                && elapsed >= 275 && elapsed < CrossfireStyle2Motion.DurationMs)
+            {
+                _playbackClock.Restart();
+                _currentFrame = 0;
+                _rapidCodeEntry = true;
+                elapsed = 0;
+            }
+
+            if (_mainAnimationStyle == 2)
+            {
+                // Style 2 starts at zero scale and reaches normal scale at 75 ms.
+                double sample = _rapidCodeEntry ? Math.Max(75, elapsed) : elapsed;
+                DrawCrossfireStyle2(session, sample);
+                if (sample < 15 || sample >= CrossfireStyle2Motion.DurationMs) return;
+            }
+            else
+            {
+                // Frame 5 is the first normal-sized sprite after the zoom flash.
+                DrawCode2KillFrame(session, _rapidCodeEntry ? Math.Max(5, _currentFrame) : _currentFrame);
+            }
+            FinishCodeDraw("cf_draw_");
         }
 
         private void DrawCode2KillFrame(CanvasDrawingSession drawingSession, int frame)
@@ -431,6 +460,7 @@ namespace KillConfirmGameBar.Controls
                 double elapsedMs = _playbackClock.Elapsed.TotalMilliseconds;
                 if (elapsedMs >= CrossfireStyle2Motion.DurationMs)
                 {
+                    FinishCodeDraw("cf_expired_");
                     _timer.Stop();
                     _playbackClock.Stop();
                     Visibility = Visibility.Collapsed;
@@ -453,6 +483,7 @@ namespace KillConfirmGameBar.Controls
 
             if (elapsedFrame >= _currentMetadata.Frames)
             {
+                FinishCodeDraw("cf_expired_");
                 _timer.Stop();
                 _playbackClock.Stop();
                 Visibility = Visibility.Collapsed;

@@ -16,14 +16,14 @@ namespace KillConfirmGameBar.Services
         private static Uri EventsBaseUri => LocalServiceEndpoints.Build("/events");
 
         private readonly CoreDispatcher _dispatcher;
-        private HttpClient _httpClient;
         private CancellationTokenSource _runCancellation;
         private ulong _cursor;
         private bool _skipBacklog = true;
+        internal long OpenedMs { get; set; }
         private DateTimeOffset _lastDroppedNotice = DateTimeOffset.MinValue;
         private long _pollSequence;
         private bool _started;
-        private bool _disposed;
+        private volatile bool _disposed;
         private KillEventConnectionState _connectionState = KillEventConnectionState.Disconnected;
 
         public KillEventClient(CoreDispatcher dispatcher)
@@ -46,8 +46,14 @@ namespace KillConfirmGameBar.Services
             }
 
             _started = true;
-            _runCancellation = new CancellationTokenSource();
-            _ = RunAsync(_runCancellation.Token);
+            // The long poll can outlive the XAML window. Only dispatch the
+            // notifications to the UI; cancellation and disposal stay off it.
+            var source = _runCancellation = new CancellationTokenSource();
+            _ = Task.Run(async () =>
+            {
+                try { await RunAsync(source.Token); }
+                finally { source.Dispose(); }
+            });
         }
 
         public void Dispose()
@@ -62,10 +68,8 @@ namespace KillConfirmGameBar.Services
             {
             }
 
-            CleanupHttpClient();
-            _runCancellation?.Dispose();
             _runCancellation = null;
-            SetConnectionState(KillEventConnectionState.Disconnected);
+            _connectionState = KillEventConnectionState.Disconnected;
         }
 
         private async Task RunAsync(CancellationToken cancellationToken)
@@ -84,13 +88,14 @@ namespace KillConfirmGameBar.Services
                     // A fresh client plus Connection: close prevents a broken HTTP/1.0
                     // keep-alive connection from hanging every poll after the first event.
                     pollClient = await LocalServiceAuth.CreateHttpClientAsync();
+                    if (_disposed) break;
                     pollClient.DefaultRequestHeaders.TryAppendWithoutValidation("Connection", "close");
-                    _httpClient = pollClient;
 
                     var requestUri = new Uri(
                         EventsBaseUri + "?after=" + _cursor
                         + "&wait_ms=" + PollWaitMilliseconds
-                        + "&skip_backlog=" + (_skipBacklog ? "true" : "false"));
+                        + "&skip_backlog=" + (_skipBacklog ? "true" : "false")
+                        + (_skipBacklog && OpenedMs > 0 ? "&opened_ms=" + OpenedMs : ""));
 
                     var elapsed = Stopwatch.StartNew();
                     App.Log(
@@ -145,6 +150,7 @@ namespace KillConfirmGameBar.Services
                 }
                 catch (Exception ex)
                 {
+                    if (_disposed || cancellationToken.IsCancellationRequested) break;
                     bool wasConnected = _connectionState == KillEventConnectionState.Connected;
                     ReportConnectionFailure(new ServiceConnectionFailureEventArgs
                     {
@@ -220,6 +226,7 @@ namespace KillConfirmGameBar.Services
             int delivered = 0;
             foreach (IJsonValue value in events)
             {
+                if (_disposed) break;
                 if (value.ValueType != JsonValueType.Object)
                 {
                     continue;
@@ -233,6 +240,7 @@ namespace KillConfirmGameBar.Services
                 }
 
                 KillEvent killEvent = ParseKillEvent(json);
+                R17WidgetTrace.Record("receive", killEvent);
                 if (killEvent.PublishedUnixMs > 0)
                 {
                     ulong nowMs = (ulong)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -268,13 +276,14 @@ namespace KillConfirmGameBar.Services
             if (DateTimeOffset.Now - _lastDroppedNotice > TimeSpan.FromSeconds(15))
             {
                 _lastDroppedNotice = DateTimeOffset.Now;
-                EventsDropped?.Invoke(this, new EventsDroppedEventArgs(dropped));
+                Notify(() => EventsDropped?.Invoke(this, new EventsDroppedEventArgs(dropped)));
             }
         }
 
         private static KillEvent ParseKillEvent(JsonObject json)
         {
             bool isAssist = json.GetNamedBoolean("is_assist", false);
+            bool grenade = json.GetNamedBoolean("is_grenade_kill", false);
             string eventKind = json.GetNamedString("event_kind", string.Empty);
             string eventChannel = KillEventChannels.Normalize(
                 json.GetNamedString("event_channel", string.Empty),
@@ -286,15 +295,17 @@ namespace KillConfirmGameBar.Services
                 EventChannel = eventChannel,
                 KillCount = (int)json.GetNamedNumber("kill_count", 0),
                 IsHeadshot = json.GetNamedBoolean("is_headshot", false),
-                IsKnifeKill = json.GetNamedBoolean("is_knife_kill", false),
-                IsGrenadeKill = json.GetNamedBoolean("is_grenade_kill", false),
+                IsWallshot = json.GetNamedBoolean("is_wallshot", false) && !grenade && !isAssist
+                    && !json.GetNamedBoolean("is_knife_kill", false) && WallshotSettingsStore.Enabled,
+                IsKnifeKill = !grenade && json.GetNamedBoolean("is_knife_kill", false),
+                IsGrenadeKill = grenade,
                 IsFirstKill = json.GetNamedBoolean("is_first_kill", false),
                 IsLastKill = json.GetNamedBoolean("is_last_kill", false),
                 IsAssist = isAssist,
                 PlayMainAnimation = json.GetNamedBoolean("play_main_animation", true),
                 AnimationKey = json.GetNamedString("animation_key", string.Empty),
                 EventKind = eventKind,
-                WeaponBadgeKey = json.GetNamedString("weapon_badge_key", string.Empty),
+                WeaponBadgeKey = grenade ? "grenade" : json.GetNamedString("weapon_badge_key", string.Empty),
                 WeaponName = json.GetNamedString("weapon_name", string.Empty),
                 MoneyReward = (int)json.GetNamedNumber("money_reward", 0),
                 RoundNumber = (int)json.GetNamedNumber("round_number", 0),
@@ -308,6 +319,7 @@ namespace KillConfirmGameBar.Services
 
         private async Task DispatchKillEventAsync(KillEvent killEvent)
         {
+            if (_disposed) return;
             if (_dispatcher == null)
             {
                 KillReceived?.Invoke(this, killEvent);
@@ -316,6 +328,7 @@ namespace KillConfirmGameBar.Services
 
             await _dispatcher.RunAsync(CoreDispatcherPriority.High, () =>
             {
+                if (_disposed) return;
                 KillReceived?.Invoke(this, killEvent);
             });
         }
@@ -330,34 +343,32 @@ namespace KillConfirmGameBar.Services
             return value >= ulong.MaxValue ? ulong.MaxValue : (ulong)value;
         }
 
-        private void CleanupHttpClient()
+        private void Notify(Action callback)
         {
-            HttpClient client = _httpClient;
-            if (client == null)
+            if (_disposed) return;
+            if (_dispatcher == null)
             {
+                callback();
                 return;
             }
-
-            _httpClient = null;
             try
             {
-                client.Dispose();
+                var ignored = _dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
+                {
+                    if (!_disposed) callback();
+                });
             }
-            catch
+            catch (Exception ex)
             {
+                if (!_disposed) App.Log("Widget notification unavailable: " + ex.HResult);
             }
         }
 
-        private void ReleaseHttpClient(HttpClient client)
+        private static void ReleaseHttpClient(HttpClient client)
         {
             if (client == null)
             {
                 return;
-            }
-
-            if (ReferenceEquals(_httpClient, client))
-            {
-                _httpClient = null;
             }
 
             try
@@ -376,37 +387,19 @@ namespace KillConfirmGameBar.Services
                 return;
             }
 
-            if (_dispatcher == null || _dispatcher.HasThreadAccess)
-            {
-                ConnectionFailure?.Invoke(this, failure);
-                return;
-            }
-
-            var ignored = _dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
-            {
-                ConnectionFailure?.Invoke(this, failure);
-            });
+            Notify(() => ConnectionFailure?.Invoke(this, failure));
         }
 
         private void SetConnectionState(KillEventConnectionState state)
         {
-            if (_connectionState == state)
+            if (_disposed || _connectionState == state)
             {
                 return;
             }
 
             _connectionState = state;
 
-            if (_dispatcher == null || _dispatcher.HasThreadAccess)
-            {
-                ConnectionStateChanged?.Invoke(this, state);
-                return;
-            }
-
-            var ignored = _dispatcher.RunAsync(CoreDispatcherPriority.Normal, () =>
-            {
-                ConnectionStateChanged?.Invoke(this, state);
-            });
+            Notify(() => ConnectionStateChanged?.Invoke(this, state));
         }
     }
 }

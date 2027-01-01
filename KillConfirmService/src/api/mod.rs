@@ -30,12 +30,12 @@ use crate::infrastructure::process::{process_image_path, system_process_ids};
 use crate::infrastructure::steam::{detect_counter_strike_root, detect_cs2_root};
 use crate::soundpack::Preset;
 use crate::soundpack::sound::{
-    play_audio, preview_bomb_audio, refresh_bomb_audio_volume, stop_bomb_audio, warm_audio_cache,
+    play_preview_audio, preview_bomb_audio, refresh_bomb_audio_volume, stop_bomb_audio, warm_audio_cache,
 };
 
 use crate::state::{
     AppState, CrossfireStreakMode, DEFAULT_BOMB_AUDIO_FINAL_SPEED_PERCENT,
-    DEFAULT_BOMB_AUDIO_INITIAL_SPEED_PERCENT, EventBatch, EventChannel, EventSoundMode,
+    DEFAULT_BOMB_AUDIO_INITIAL_SPEED_PERCENT, EventChannel, EventSoundMode,
     EventSoundRoute, EventSoundSettings, GsiGameVersion, KillEvent, MoneyRewardMode,
     format_streak_setting, parse_streak_setting,
 };

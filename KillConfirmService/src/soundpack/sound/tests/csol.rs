@@ -167,6 +167,22 @@
             first[0].path
         );
 
+        let mut grenade = make_ctx(false, false);
+        grenade.is_grenade_kill = true;
+        grenade.kill_count = 5;
+        let normal = manifest.resolve_audio(&grenade, &base_dir);
+        assert!(normal[0].path.ends_with("Megakill.wav"));
+        for _ in 0..64 {
+            let one = manifest.resolve_audio(&make_ctx(false, false), &base_dir);
+            assert!(!one[0].path.ends_with("Firstkill.wav"));
+        }
+        grenade.is_last_kill = true;
+        grenade.event_kind = Some("kill_confirmation".into());
+        grenade.play_main_audio = false;
+        let confirmed = manifest.resolve_audio(&grenade, &base_dir);
+        assert_eq!(confirmed.len(), 1);
+        assert!(confirmed[0].path.ends_with("Revenge.wav"));
+
         // Last kill routes to the first_and_last slot (Revenge).
         let last = manifest.resolve_audio(&make_ctx(false, true), &base_dir);
         assert!(last[0].path.ends_with("Revenge.wav"), "{}", last[0].path);

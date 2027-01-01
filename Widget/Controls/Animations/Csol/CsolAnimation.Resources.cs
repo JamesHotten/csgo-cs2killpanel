@@ -48,6 +48,10 @@ namespace KillConfirmGameBar.Controls
                         customFolder,
                         "revenge.png",
                         fallbackFolder),
+                    LastKill = await LoadCsolBitmapFromFolderOrDefaultAsync(
+                        customFolder,
+                        "lastkill.png",
+                        fallbackFolder),
                     FirstKill = await LoadCsolBitmapFromFolderOrDefaultAsync(
                         customFolder,
                         "firstkill.png",
@@ -72,6 +76,7 @@ namespace KillConfirmGameBar.Controls
                 Melee = baseAsset.Melee,
                 Revenge = baseAsset.Revenge,
                 FirstKill = baseAsset.FirstKill,
+                LastKill = baseAsset.LastKill,
                 Assist = baseAsset.Assist,
                 GrenadeKill = baseAsset.GrenadeKill,
                 KillCount = Math.Max(0, Math.Min(10, killCount)),

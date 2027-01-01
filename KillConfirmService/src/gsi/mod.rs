@@ -26,6 +26,8 @@ use crate::state::{
 };
 
 pub(crate) mod targets;
+pub(crate) mod legacy_takeover;
+pub(crate) use legacy_takeover::LegacyDeath;
 include!("combat.rs");
 include!("update.rs");
 include!("parsing.rs");

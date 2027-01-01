@@ -57,6 +57,8 @@ pub async fn set_spectator_settings(
     State(app_state): State<Arc<AppState>>,
     Json(request): Json<SpectatorSettingsRequest>,
 ) -> Json<SpectatorSettingsResponse> {
+    // Commit the settings between snapshots, never during a GSI/log match.
+    let order = app_state.gsi_order.lock().await;
     let legacy = request.enabled;
     let spectated_player_enabled = request.spectated_player_enabled.or(legacy).unwrap_or_else(|| {
         app_state.spectated_kill_effects_enabled.load(Ordering::Relaxed)
@@ -67,25 +69,38 @@ pub async fn set_spectator_settings(
     let controlled_bot_enabled = request.controlled_bot_enabled.or(legacy).unwrap_or_else(|| {
         app_state.controlled_bot_effects_enabled.load(Ordering::Relaxed)
     });
-    let previous = app_state
+    let mut mutable = app_state.mutable.write().await;
+    let previous_spectated = app_state
         .spectated_kill_effects_enabled
         .swap(spectated_player_enabled, Ordering::Relaxed);
-    app_state.replay_effects_enabled.store(replay_enabled, Ordering::Relaxed);
+    let previous_replay = app_state.replay_effects_enabled.swap(replay_enabled, Ordering::Relaxed);
+    if !controlled_bot_enabled {
+        mutable.legacy_pov.clear_control_streak();
+    }
     app_state.controlled_bot_effects_enabled.store(controlled_bot_enabled, Ordering::Relaxed);
 
-    if previous != spectated_player_enabled {
-        // Treat the next GSI sample as a baseline so enabling this setting cannot
-        // replay kills that happened before the user changed it.
-        let mut mutable = app_state.mutable.write().await;
+    // Only re-baseline the remote feed being toggled. Widget startup may
+    // sync these flags after the first local GSI frame, even mid-streak.
+    let active_feed_changed = if mutable.replay_pov {
+        previous_replay != replay_enabled
+    } else {
+        previous_spectated != spectated_player_enabled
+    };
+    if !mutable.local_pov && active_feed_changed {
         mutable.active_observed_player_id = None;
         mutable.active_player.pending_last_kill = None;
+        mutable.legacy_pov.enabled = false;
+        mutable.paired_log_scope = None;
     }
+    drop(mutable);
+    let response = spectator_settings_response(&app_state);
+    drop(order);
 
     service_log(&format!(
         "observed effects: spectated={}, replay={}, controlled_bot={}",
         spectated_player_enabled, replay_enabled, controlled_bot_enabled
     ));
-    Json(spectator_settings_response(&app_state))
+    Json(response)
 }
 
 pub async fn interrupt_previous_kill_audio_settings(
@@ -176,6 +191,7 @@ pub async fn set_gsi_game_settings(
         let mut mutable = app_state.mutable.write().await;
         mutable.active_player = Default::default();
         mutable.active_observed_player_id = None;
+        mutable.paired_log_scope = None;
         mutable.last_bomb_state = None;
         mutable.last_bomb_player = None;
         mutable.last_round_bomb_state = None;

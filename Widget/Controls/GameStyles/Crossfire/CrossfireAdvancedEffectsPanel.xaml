@@ -225,6 +225,37 @@
                     </StackPanel>
                 </Border>
             </Grid>
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Style="{StaticResource CompactChoiceCardStyle}">
+                    <StackPanel Spacing="5">
+                        <TextBlock x:Name="WallshotLabel" Style="{StaticResource CompactChoiceLabelStyle}" Text="穿墙提示（全局）" />
+                        <ToggleSwitch x:Name="WallshotToggle" MinWidth="0" Toggled="OnWallshotChanged" />
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="1" Style="{StaticResource CompactChoiceCardStyle}">
+                    <StackPanel Spacing="5">
+                        <TextBlock x:Name="WallshotPriorityLabel" Style="{StaticResource CompactChoiceLabelStyle}" Text="CF 穿墙图标优先" />
+                        <ToggleSwitch x:Name="WallshotPriorityToggle" MinWidth="0" Toggled="OnWallshotChanged" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Style="{StaticResource CompactChoiceCardStyle}">
+                    <StackPanel Spacing="5">
+                        <TextBlock x:Name="WallshotBadgeLabel" Style="{StaticResource CompactChoiceLabelStyle}" Text="附加穿墙标签" />
+                        <ToggleSwitch x:Name="WallshotBadgeToggle" MinWidth="0" Toggled="OnWallshotChanged" />
+                    </StackPanel>
+                </Border>
+                <TextBlock Grid.Column="1" x:Name="WallshotHint" FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center" Opacity="0.8" />
+            </Grid>
         </StackPanel>
 
         <!-- Section 4: Special & First/Last Kills -->

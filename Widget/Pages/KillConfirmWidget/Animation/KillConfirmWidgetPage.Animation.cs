@@ -123,6 +123,9 @@ namespace KillConfirmGameBar
 
         private void HandleKillEvent(KillEvent killEvent)
         {
+            // Source records and unknown channels are not presentation events.
+            if (killEvent == null || killEvent.IsObservationEvent) return;
+            R17WidgetTrace.Record("dispatch", killEvent);
             if (killEvent.PublishedUnixMs > 0)
             {
                 ulong nowMs = (ulong)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -134,6 +137,33 @@ namespace KillConfirmGameBar
                     + ", channel=" + killEvent.EventChannel);
             }
 
+            // The victory was already presented. Do not replay its animation,
+            // run a kill reaction or generate a second danmaku message.
+            if (string.Equals(killEvent.EventKind, "ct_team_bonus", StringComparison.OrdinalIgnoreCase))
+            {
+                if (killEvent.IsEconomyEvent && killEvent.MoneyReward > 0)
+                    ShowTeamBonus(killEvent);
+                return;
+            }
+
+            if (string.Equals(killEvent.EventKind, "kill_confirmation", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!killEvent.IsCombatEvent || !killEvent.IsLastKill) return;
+                R17WidgetTrace.Record("confirm", killEvent);
+                if (GameStyleService.Current == GameStyleMode.Csol
+                    && KillFeedbackVisibilitySettingsStore.Load(GameStyleMode.Csol).LowerEnabled)
+                {
+                    LowerFeedbackAnimation.ConfirmCsolKill(killEvent.KillCount, CsolVoiceSettingsStore.Load().LastKillIcon);
+                }
+                else if (GameStyleService.Current == GameStyleMode.Crossfire)
+                {
+                    if (killEvent.PlayMainAnimation && CrossfireGameplaySettingsStore.Load().LastKillEffectEnabled)
+                        PlayPrimaryAnimation(killEvent);
+                    PlayBadgeAnimation(killEvent);
+                }
+                return;
+            }
+
             // Danmaku has its own event classifier and reaction policy. Route every
             // service event before style-specific animation filtering so economy,
             // objective, assist, death and kill reactions stay independent.
@@ -141,12 +171,14 @@ namespace KillConfirmGameBar
 
             if (string.Equals(killEvent.EventKind, "player_death", StringComparison.OrdinalIgnoreCase))
             {
+                R17WidgetTrace.Record("skip_death", killEvent);
                 return;
             }
 
             GameStyleMode style = GameStyleService.Current;
             if (!CanStyleConsumeEvent(style, killEvent))
             {
+                R17WidgetTrace.Record("skip_style", killEvent);
                 return;
             }
 
@@ -158,6 +190,8 @@ namespace KillConfirmGameBar
             bool shouldPlayPrimaryAnimation = (killEvent.IsCombatEvent && killEvent.PlayMainAnimation)
                 || (IsEconomyPresentationStyle(style) && IsBattlefieldTextEvent(killEvent))
                 || (style == GameStyleMode.Csol && killEvent.IsCombatEvent)
+                || (style == GameStyleMode.Sanguosha && killEvent.IsEconomyEvent
+                    && GameStyleService.IsSanguoshaPodiEvent(killEvent))
                 || (style == GameStyleMode.ModernWarfare2019 && (killEvent.IsCombatEvent || isModernWarfare2019Objective))
                 || (style == GameStyleMode.Overwatch && killEvent.IsCombatEvent && killEvent.IsAssist)
                 || (style == GameStyleMode.Apex && killEvent.IsCombatEvent && killEvent.IsAssist)
@@ -165,6 +199,10 @@ namespace KillConfirmGameBar
             if (shouldPlayPrimaryAnimation)
             {
                 PlayPrimaryAnimation(killEvent);
+            }
+            else
+            {
+                R17WidgetTrace.Record("skip_primary", killEvent);
             }
 
             PlayBadgeAnimation(killEvent);
@@ -201,11 +239,14 @@ namespace KillConfirmGameBar
                     && !isCrossfireObjective
                     && !isModernWarfare2019Objective))
             {
+                R17WidgetTrace.Record("skip_invalid", killEvent);
                 return;
             }
 
             KillFeedbackVisibilitySettingsValues visibility =
                 KillFeedbackVisibilitySettingsStore.Load(style);
+            // The wallshot tag lives inside LowerFeedbackLayer, not the independent crosshair.
+            UpdateWallshotBadge(style, killEvent, visibility);
             bool usesDedicatedLayerRouting = style == GameStyleMode.Overwatch
                 || style == GameStyleMode.ModernWarfare2019
                 || style == GameStyleMode.Apex
@@ -222,6 +263,7 @@ namespace KillConfirmGameBar
                     KillFeedbackLayer.Lower);
                 if (!visibility.LowerEnabled)
                 {
+                    R17WidgetTrace.Record("skip_lower", killEvent);
                     // The optional crosshair remains independent from the lower
                     // game-specific feedback layer.
                     PlayAuxiliaryKillMarkIfEnabled(killEvent);
@@ -229,6 +271,8 @@ namespace KillConfirmGameBar
                 }
             }
 
+            R17WidgetTrace.Record("primary", killEvent);
+            if (visibility.LowerEnabled) LowerFeedbackAnimation.TraceLowerSurface(killEvent);
             switch (GameStyleService.Current)
             {
                 case GameStyleMode.Valorant:
@@ -250,7 +294,7 @@ namespace KillConfirmGameBar
                             visibility,
                             KillFeedbackLayer.Lower);
                         LowerFeedbackAnimation.PlayOverwatchLowerThirdKill(
-                            GetKillTargetDisplayName(killEvent),
+                            GetWallshotTargetLabel(killEvent),
                             killEvent.IsAssist);
                     }
                     return;
@@ -291,7 +335,8 @@ namespace KillConfirmGameBar
                         CrosshairFeedbackAnimation.PlayModernWarfare2019CrosshairKill(
                             killEvent.IsHeadshot,
                             killEvent.KillCount,
-                            killEvent.MoneyReward);
+                            killEvent.MoneyReward,
+                            IsWallshotKill(killEvent));
                     }
                     if (visibility.LowerEnabled)
                     {
@@ -332,7 +377,7 @@ namespace KillConfirmGameBar
                             KillFeedbackLayer.Lower);
                         LowerFeedbackAnimation.PlayApexFeedCard(
                             killEvent.IsAssist,
-                            GetKillTargetDisplayName(killEvent),
+                            GetWallshotTargetLabel(killEvent),
                             killEvent.MoneyReward);
                     }
                     return;
@@ -429,6 +474,24 @@ namespace KillConfirmGameBar
                 : targetName.Trim();
         }
 
+        private static bool IsWallshotKill(KillEvent killEvent)
+        {
+            return killEvent != null && killEvent.IsWallshot && killEvent.KillCount > 0
+                && killEvent.IsCombatEvent && !killEvent.IsAssist && !killEvent.IsFromLol
+                && !killEvent.IsKnifeKill && !killEvent.IsGrenadeKill
+                && (string.IsNullOrWhiteSpace(killEvent.EventKind)
+                    || string.Equals(killEvent.EventKind, "kill", StringComparison.OrdinalIgnoreCase))
+                && WallshotSettingsStore.Enabled;
+        }
+
+        // For feeds without a separate kill verb, decorate only the displayed name.
+        private static string GetWallshotTargetLabel(KillEvent killEvent)
+        {
+            string name = GetKillTargetDisplayName(killEvent);
+            if (!IsWallshotKill(killEvent)) return name;
+            return (LocalizationManager.Current == UiLanguage.SimplifiedChinese ? "穿墙 · " : "WALLBANG · ") + name;
+        }
+
         private void PlayBattlefield1PrimaryAnimation(KillEvent killEvent)
         {
             PlayBattlefieldKillMarkIfEnabled(killEvent);
@@ -437,7 +500,7 @@ namespace KillConfirmGameBar
                 killEvent.IsHeadshot,
                 killEvent.IsKnifeKill,
                 killEvent.IsAssist,
-                GetKillTargetDisplayName(killEvent),
+                GetWallshotTargetLabel(killEvent),
                 GetBattlefieldWeaponLabel(killEvent),
                 killEvent.MoneyReward,
                 GetBattlefieldEventKind(killEvent),
@@ -453,7 +516,7 @@ namespace KillConfirmGameBar
                 killEvent.IsHeadshot,
                 killEvent.IsKnifeKill,
                 killEvent.IsAssist,
-                GetKillTargetDisplayName(killEvent),
+                GetWallshotTargetLabel(killEvent),
                 GetBattlefieldWeaponLabel(killEvent),
                 killEvent.MoneyReward,
                 GetBattlefieldEventKind(killEvent),
@@ -469,7 +532,7 @@ namespace KillConfirmGameBar
                 killEvent.IsHeadshot,
                 killEvent.IsKnifeKill,
                 killEvent.IsAssist,
-                GetKillTargetDisplayName(killEvent),
+                GetWallshotTargetLabel(killEvent),
                 GetBattlefieldWeaponLabel(killEvent),
                 killEvent.MoneyReward,
                 GetBattlefieldEventKind(killEvent),
@@ -486,7 +549,7 @@ namespace KillConfirmGameBar
                 killEvent.IsKnifeKill,
                 killEvent.IsGrenadeKill,
                 killEvent.IsAssist,
-                GetKillTargetDisplayName(killEvent),
+                GetWallshotTargetLabel(killEvent),
                 GetBattlefieldWeaponLabel(killEvent),
                 killEvent.MoneyReward,
                 GetBattlefieldEventKind(killEvent),
@@ -502,7 +565,7 @@ namespace KillConfirmGameBar
                 killEvent.IsHeadshot,
                 killEvent.IsKnifeKill,
                 killEvent.IsAssist,
-                GetKillTargetDisplayName(killEvent),
+                GetWallshotTargetLabel(killEvent),
                 GetBattlefieldWeaponLabel(killEvent),
                 killEvent.MoneyReward,
                 GetBattlefieldEventKind(killEvent),
@@ -523,7 +586,8 @@ namespace KillConfirmGameBar
                 killEvent.MoneyReward,
                 GetBattlefieldEventKind(killEvent),
                 killEvent.RoundNumber,
-                killEvent.MoneyEpoch);
+                killEvent.MoneyEpoch,
+                IsWallshotKill(killEvent));
         }
 
         private void PlayBattlefieldKillMarkIfEnabled(KillEvent killEvent)

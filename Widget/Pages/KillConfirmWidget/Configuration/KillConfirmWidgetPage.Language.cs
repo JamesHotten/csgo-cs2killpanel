@@ -245,6 +245,8 @@ namespace KillConfirmGameBar
                 {
                     case "one": return "1 kill";
                     case "one_hs": return "1 kill HS";
+                    case "one_wall": return "1 kill wallbang";
+                    case "one_wall_hs": return "1 kill wallbang HS";
                     case "one_knife": return "1 kill knife";
                     case "one_grenade": return "1 kill grenade";
                     case "one_first": return "1 kill first";
@@ -276,6 +278,8 @@ namespace KillConfirmGameBar
             {
                 case "one": return "1杀";
                 case "one_hs": return "1杀爆头";
+                case "one_wall": return "1杀穿墙";
+                case "one_wall_hs": return "1杀穿墙爆头";
                 case "one_knife": return "1杀刀杀";
                 case "one_grenade": return "1杀雷杀";
                 case "one_first": return "1杀首杀";

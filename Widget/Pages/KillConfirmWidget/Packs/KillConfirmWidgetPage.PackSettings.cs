@@ -113,15 +113,15 @@ namespace KillConfirmGameBar
 
         private string GetSelectedIconPack()
         {
+            GameStyleMode style = GameStyleService.Current;
             if (PackTestSectionView.IconPackSelector?.SelectedItem is ComboBoxItem item
                 && item.Tag is string tag
                 && tag != PackLibraryNavigation.AddMoreTag
-                && !string.IsNullOrWhiteSpace(tag))
+                && IsPackSettingValidForStyle(tag, style))
             {
                 return tag;
             }
 
-            GameStyleMode style = GameStyleService.Current;
             string stored = LoadPackSettingForStyle(
                 IconPackSettingKey,
                 style,

@@ -98,6 +98,7 @@ namespace KillConfirmGameBar.Controls
 
         private sealed class DeltaForceFeedItem
         {
+            public System.Action FirstTextDraw;
             public DeltaForceFeedItem(string label, int reward)
             {
                 Label = string.IsNullOrWhiteSpace(label) ? string.Empty : label;

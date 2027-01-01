@@ -10,10 +10,30 @@ namespace KillConfirmGameBar.Controls
 {
     public sealed partial class KillConfirmAnimation
     {
+        private Action<int, string> _confirmCsolKill;
+
         public void PlayCsolKill(int killCount, string specialIconKey)
         {
-            PlayInternal(progress => LoadCsolKillAssetAsync(killCount, specialIconKey, progress));
+            // The confirmation can arrive while the first asset is still loading.
+            // Change only this play instance, never the shared bitmap cache or clock.
+            CsolKillAsset instance = null;
+            PlayInternal(async progress =>
+            {
+                var asset = await LoadCsolKillAssetAsync(killCount, specialIconKey, progress);
+                instance = asset.CsolAsset;
+                instance.SpecialKey = specialIconKey;
+                return asset;
+            });
+            int token = _playToken;
+            _confirmCsolKill = (count, key) =>
+            {
+                if (token != _playToken || count != killCount) return;
+                specialIconKey = key;
+                if (instance != null) instance.SpecialKey = key;
+            };
         }
+
+        public void ConfirmCsolKill(int count, string key) => _confirmCsolKill?.Invoke(count, key);
 
         private async Task PreloadCsolAnimationsAsync(IProgress<int> progress)
         {
@@ -32,6 +52,8 @@ namespace KillConfirmGameBar.Controls
                     return "melee_kill.png";
                 case "revenge":
                     return "revenge.png";
+                case "lastkill":
+                    return "lastkill.png";
                 case "firstkill":
                     return "firstkill.png";
                 case "assist":

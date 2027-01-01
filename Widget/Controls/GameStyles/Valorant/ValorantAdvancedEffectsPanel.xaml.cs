@@ -44,7 +44,7 @@ namespace KillConfirmGameBar.Controls.GameStyles
             ToolTipService.SetToolTip(ResetButton, isChinese ? "恢复 VAL 默认设置" : "Restore VAL defaults");
             StreakEditor.ApplyLanguage(isChinese);
             AssistAudioLabel.Text = isChinese ? "助攻音效" : "Assist audio";
-            AssistAudioToggle.OnContent = isChinese ? "有声音（common）" : "Sound (common)";
+            AssistAudioToggle.OnContent = isChinese ? "助攻音效（缺省用普通）" : "Assist or common";
             AssistAudioToggle.OffContent = isChinese ? "无声音（默认）" : "Muted (default)";
             PackSyncLabel.Text = isChinese ? "语音包与图标包同步" : "Voice / icon pack sync";
             PackSyncToggle.OnContent = isChinese ? "同步（默认）" : "Paired (default)";

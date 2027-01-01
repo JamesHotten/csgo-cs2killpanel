@@ -148,11 +148,13 @@ namespace KillConfirmGameBar.Controls
             _timer.Stop();
             _playbackClock.Stop();
             HideLoadingProgress();
+            FinishCodeDraw("cf_reset_");
             _currentMetadata = null;
             _currentCodeAsset = null;
             _currentValorantAsset = null;
             _currentBattlefieldAsset = null;
             _currentCsolAsset = null;
+            _confirmCsolKill = null;
             ResetBattlefield5ScrollingState();
             ResetBattlefield4HudState();
             ResetBattlefield2042HudState();
@@ -175,6 +177,20 @@ namespace KillConfirmGameBar.Controls
             ReleaseValorantEffects();
             ReleaseAllAnimationResourceCaches();
             SpriteCanvas?.Invalidate();
+        }
+
+        // This view is leaving the visual tree permanently. Unlike a pack
+        // change, do not schedule a draw or tear down shared caches here.
+        internal void DetachWidgetCanvas()
+        {
+            _playToken++;
+            _timer.Stop();
+            _timer.Tick -= OnTick;
+            _playbackClock.Stop();
+            FinishCodeDraw("cf_reset_");
+            SpriteCanvas?.Detach();
+            ReleaseCustomSequence();
+            ReleaseValorantEffects();
         }
 
         private static void ReleaseAllAnimationResourceCaches()
@@ -200,6 +216,7 @@ namespace KillConfirmGameBar.Controls
                 if (asset?.Melee != null) bitmaps.Add(asset.Melee);
                 if (asset?.Revenge != null) bitmaps.Add(asset.Revenge);
                 if (asset?.FirstKill != null) bitmaps.Add(asset.FirstKill);
+                if (asset?.LastKill != null) bitmaps.Add(asset.LastKill);
                 if (asset?.Assist != null) bitmaps.Add(asset.Assist);
             }
             foreach (CanvasBitmap bitmap in BattlefieldIconCache.Values) bitmaps.Add(bitmap);

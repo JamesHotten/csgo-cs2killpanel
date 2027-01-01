@@ -1,4 +1,4 @@
-//! Label enrichment only: never publishes events or waits for a log.
+//! Roster evidence and label enrichment: never publishes events or waits for a log.
 use crate::state::GsiGameVersion;
 use gsi_cs2::team::TeamClass;
 use serde_json::Value;
@@ -38,6 +38,19 @@ fn field<'a>(object: &'a Value, key: &str) -> Option<&'a Value> {
     })
 }
 
+// Legacy normalization and partial CS2 feeds may omit allplayers. Read the
+// round counters before normalization, without relying on bot SteamIDs.
+pub(super) fn round_kills(raw: &Value) -> u32 {
+    let Some(players) = field(raw, "allplayers").and_then(Value::as_object) else { return 0 };
+    if players.len() > 128 { return 0; }
+    players.values().filter_map(|p| {
+        team_code(field(p, "team")?.as_str()?)?;
+        let count = field(field(p, "state")?, "round_kills")?;
+        let n = count.as_u64().or_else(|| count.as_str()?.parse().ok())?;
+        u16::try_from(n).ok().map(u32::from)
+    }).sum()
+}
+
 pub(super) fn roster(raw: &Value) -> Roster {
     let Some(players) = field(raw, "allplayers").and_then(Value::as_object) else {
         return Roster::new();
@@ -65,8 +78,8 @@ pub(super) fn roster(raw: &Value) -> Roster {
         .unwrap_or_default()
 }
 
-#[derive(PartialEq)]
-pub(super) struct Scope {
+#[derive(Clone, PartialEq)]
+pub(crate) struct Scope {
     game: GsiGameVersion,
     map: String,
     pov: String,
@@ -74,7 +87,32 @@ pub(super) struct Scope {
     round: u8,
 }
 
+// A successful log match buys one short poll, not a victim or a weapon.
+// Only a live Legacy watcher can extend this permission across a POV change.
+pub(crate) struct LogPair {
+    pub(super) scope: Scope,
+    pub(super) at: Instant,
+    pub(super) legacy_provider: Option<String>,
+}
+
 impl Scope {
+    pub(super) fn same_legacy_session(&self, paired: &Self) -> bool {
+        self.game == GsiGameVersion::CsgoLegacy && paired.game == self.game
+            && !self.map.is_empty() && self.map == paired.map
+            && self.team != 0 && paired.team != 0 && !self.pov.is_empty()
+            && matches!(self.round.checked_sub(paired.round), Some(0..=2))
+    }
+
+    // This grants a single short poll, never a transfer of weapon evidence.
+    // Legacy switches sides on the first frame of the next round.
+    pub(super) fn follows_legacy_round(&self, previous: &Self) -> bool {
+        self.game == GsiGameVersion::CsgoLegacy && previous.game == self.game
+            && previous.round.checked_add(1) == Some(self.round)
+            && !self.map.is_empty() && self.map == previous.map
+            && !self.pov.is_empty() && self.pov == previous.pov
+            && self.team != 0 && previous.team != 0
+    }
+
     pub(super) fn new(
         game: GsiGameVersion,
         map: &str,

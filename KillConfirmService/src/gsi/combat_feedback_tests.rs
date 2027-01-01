@@ -4,6 +4,22 @@ use crate::soundpack::{SoundContext, manifest::PackManifest};
 use gsi_cs2::map::Mode;
 use std::path::Path;
 
+#[test]
+fn confirmed_local_weapons_override_switches_without_changing_rewards() {
+    for name in ["hegrenade","inferno","decoy_projectile","flashbang","smokegrenade","molotov","incgrenade"] {
+        let hit = logged_feedback(name, &Mode::Wingman, money_rules::EconomyVersion::Cs2);
+        assert!(hit.is_grenade_kill && !hit.is_knife_kill);
+        assert_eq!(hit.weapon_badge_key.as_deref(), Some("grenade"));
+        assert_eq!(hit.rule_money_reward, 300);
+    }
+    let knife = logged_feedback("knife_t", &Mode::Competitive, money_rules::EconomyVersion::Cs2);
+    assert!(knife.is_knife_kill && !knife.is_grenade_kill);
+    assert_eq!(knife.rule_money_reward, 1500);
+    let gun = logged_feedback("ak47", &Mode::Custom, money_rules::EconomyVersion::Cs2);
+    assert!(!gun.is_knife_kill && !gun.is_grenade_kill);
+    assert_eq!(gun.rule_money_reward, 0);
+}
+
 fn knife(mode: &Mode) -> WeaponKillContext {
     WeaponKillContext {
         inventory_key: "weapon_1".to_string(),
@@ -31,6 +47,30 @@ fn thrown_grenade(now: Instant, fire: bool) -> ActiveGrenadeTracker {
     ]);
     let after = HashMap::from([("weapon_1".to_string(), (WeaponName::KnifeCT, 0))]);
     detect_thrown_grenade(&weapons, &after, now).expect("grenade consumed from inventory")
+}
+
+#[test]
+fn infinite_utility_switches_need_a_recent_throw_and_no_knife_reward() {
+    let now = Instant::now();
+    for fire in [false, true] {
+        let g = thrown_grenade(now, fire);
+        let check = |ms, mode, cash, reward| plausible_replenished_throw(&g,
+            now + Duration::from_millis(ms), &mode, Some(1000), cash, reward);
+        assert!(check(1250, Mode::Custom, 1000, 0));
+        assert!(check(1250, Mode::Competitive, 1300, 300));
+        assert!(!check(1250, Mode::Competitive, 2500, 300));
+        assert!(!check(1250, Mode::Competitive, 1000, 300));
+        assert!(!check(4500, Mode::Custom, 1000, 0));
+    }
+}
+
+#[test]
+fn defuse_requires_positive_cash_or_an_identified_actor() {
+    let check = |mode, cash, actor| detect_bomb_defused_action(Some(&TeamClass::CT), &mode,
+        Some("planted"), Some("defused"), Some(1000), cash, actor, "1");
+    assert!(!check(Mode::Custom, 1000, None));
+    assert!(check(Mode::Custom, 1000, Some("1")));
+    assert!(!check(Mode::Competitive, 1300, Some("2")));
 }
 
 #[test]
@@ -201,18 +241,22 @@ fn detected_special_kills_reach_crossfire_audio_and_icon_routing() {
     let manifest = PackManifest::load_from_dir(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/crossfire/crossfire_swat_gr")).unwrap();
     let ammo = HashMap::from([("weapon_1".to_string(), 0)]);
     let mut fixtures = Vec::new();
-    for mode in [Mode::Casual, Mode::Competitive] {
+    for mode in [Mode::Casual, Mode::Competitive, Mode::Deathmatch, Mode::Custom] {
         let knife = knife(&mode);
         let weapon = resolve_weapon_kill_context(Some(&knife), Some(&knife), &ammo, &ammo);
-        for kind in ["knife", "grenade"] {
-            let grenade =
-                (kind == "grenade").then(|| thrown_grenade(now - Duration::from_secs(1), false));
+        for item in [WeaponName::KnifeCT, WeaponName::HEGrenade, WeaponName::FragGrenade,
+            WeaponName::Molotov, WeaponName::Firebomb, WeaponName::IncendiaryGrenade,
+            WeaponName::FireGrenade, WeaponName::FlashbangGrenade, WeaponName::SmokeGrenade,
+            WeaponName::DecoyGrenade, WeaponName::TAGrenade, WeaponName::Snowball, WeaponName::BumpMine] {
+            let kind = if matches!(item, WeaponName::KnifeCT) { "knife" } else { "grenade" };
+            let before = HashMap::from([("weapon_2".into(), (item, 1))]);
+            let grenade = detect_thrown_grenade(&before, &HashMap::new(), now - Duration::from_millis(500));
             let feedback = resolve_kill_weapon_feedback(
                 weapon,
                 grenade.as_ref(),
                 false,
                 Some(1000),
-                1150,
+                1000 + u32::from(money_rules::weapon_kill_reward(&WeaponName::HEGrenade, &mode)),
                 &mode,
                 now,
             );
@@ -224,6 +268,7 @@ fn detected_special_kills_reach_crossfire_audio_and_icon_routing() {
                         event_channel: EventChannel::Combat,
                         kill_count: kills,
                         is_headshot: false,
+                        is_wallshot: false,
                         is_knife_kill: feedback.is_knife_kill,
                         is_grenade_kill: feedback.is_grenade_kill,
                         is_first_kill: flags & 1 != 0,
@@ -295,6 +340,44 @@ fn detected_special_kills_reach_crossfire_audio_and_icon_routing() {
     if let Some(path) = std::env::var_os("KILLCONFIRM_GSI_FEEDBACK_FIXTURES") {
         std::fs::write(path, serde_json::to_vec_pretty(&fixtures).unwrap()).unwrap();
     }
+}
+
+#[test]
+fn utility_impact_expires_and_positive_knife_reward_wins() {
+    let now = Instant::now();
+    let before = HashMap::from([("weapon_2".into(), (WeaponName::FlashbangGrenade, 2))]);
+    let after = HashMap::from([("weapon_2".into(), (WeaponName::FlashbangGrenade, 1))]);
+    let flash = detect_thrown_grenade(&before, &after, now).unwrap();
+    let blade = knife(&Mode::Competitive);
+    assert!(resolve_grenade_kill(Some(&blade), Some(&flash), false, Some(500), 800, now));
+    assert!(!resolve_grenade_kill(Some(&blade), Some(&flash), false, Some(500), 2000, now));
+    assert!(!resolve_grenade_kill(Some(&blade), Some(&flash), false, None, 0,
+        now + Duration::from_secs(2)));
+}
+
+#[test]
+fn fire_survives_inventory_reindex_and_intervening_shots_without_stealing_gun_kills() {
+    let now = Instant::now();
+    for fire in [WeaponName::Molotov, WeaponName::IncendiaryGrenade,
+                 WeaponName::Firebomb, WeaponName::FireGrenade] {
+        let before = HashMap::from([("weapon_1".into(), (fire.clone(), 1))]);
+        let moved = HashMap::from([("weapon_2".into(), (fire.clone(), 1))]);
+        let after = HashMap::from([("weapon_1".into(), (WeaponName::AK47, 30))]);
+        assert!(detect_thrown_grenade(&before, &moved, now).is_none());
+        let thrown = detect_thrown_grenade(&before, &after, now).unwrap();
+        assert!(thrown.is_fire);
+        let burning = advance_grenade(Some(thrown), true, false, now);
+        let check = |ms| resolve_grenade_kill(None, burning.as_ref(), false,
+            None, 0, now + Duration::from_millis(ms));
+        assert!(!check(0) && !check(450));
+        assert!(check(1000) && check(4600));
+        assert!(!check(11000));
+        assert!(advance_grenade(burning, false, true, now).is_none());
+    }
+    let he = advance_grenade(Some(thrown_grenade(now, false)), true, false, now);
+    assert!(!resolve_grenade_kill(None, he.as_ref(), false, None, 0, now));
+    assert!(resolve_grenade_kill(None, he.as_ref(), false, None, 0, now + Duration::from_secs(1)));
+    assert!(!resolve_grenade_kill(None, he.as_ref(), false, None, 0, now + Duration::from_secs(4)));
 }
 
 #[test]

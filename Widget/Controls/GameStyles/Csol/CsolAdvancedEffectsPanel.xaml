@@ -116,6 +116,7 @@
                         <TextBlock x:Name="LastKillIconLabel" Style="{StaticResource CompactChoiceLabelStyle}" VerticalAlignment="Center" Text="Last-kill icon" />
                     </StackPanel>
                     <ComboBox x:Name="LastKillIconSelector" Style="{StaticResource CompactSettingsComboBoxStyle}" SelectionChanged="OnVoiceSettingChanged" ToolTipService.ToolTip="Choose the last-kill icon">
+                        <ComboBoxItem x:Name="LastKillIconLastKillItem" Tag="lastkill">LAST KILL</ComboBoxItem>
                         <ComboBoxItem x:Name="LastKillIconRevengeItem" Tag="revenge">Revenge</ComboBoxItem>
                         <ComboBoxItem x:Name="LastKillIconFirstKillItem" Tag="firstkill">First kill</ComboBoxItem>
                     </ComboBox>

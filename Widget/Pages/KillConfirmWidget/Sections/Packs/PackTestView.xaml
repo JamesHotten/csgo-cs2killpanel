@@ -301,6 +301,8 @@
                 <ComboBoxItem Tag="hostage_rescue">人质救出</ComboBoxItem>
                 <ComboBoxItem Tag="round_win">回合胜利</ComboBoxItem>
                 <ComboBoxItem Tag="round_loss">回合失败</ComboBoxItem>
+                <ComboBoxItem Tag="one_wall">1杀穿墙</ComboBoxItem>
+                <ComboBoxItem Tag="one_wall_hs">1杀穿墙爆头</ComboBoxItem>
             </ComboBox>
 
             <Button

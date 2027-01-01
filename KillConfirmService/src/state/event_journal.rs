@@ -47,12 +47,26 @@ impl Default for EventJournal {
 }
 
 impl EventJournal {
+    // Capture the cursor and rows under the same lock. A publication racing
+    // with attachment belongs to this snapshot OR the next poll, never both.
+    pub async fn attach(&self, opened: Option<u64>, now: u64) -> EventBatch {
+        let queue = self.queue.lock().await;
+        let cursor = self.latest_cursor();
+        let mut events = Vec::new();
+        if let Some(opened) = opened.filter(|t| *t != 0 && *t <= now) {
+            let since = opened.max(now.saturating_sub(1500));
+            events.extend(queue.iter().filter(|e| e.published_unix_ms >= since).cloned());
+        }
+        EventBatch { cursor, dropped: 0, events }
+    }
+
     pub fn latest_cursor(&self) -> u64 {
         self.next_id.load(Ordering::Acquire)
     }
 
     pub async fn publish(&self, event: KillEvent) -> u64 {
         let published_unix_ms = unix_time_ms();
+        crate::diagnostics::output(&event);
         let mut queue = self.queue.lock().await;
         let id = self.next_id.fetch_add(1, Ordering::AcqRel) + 1;
         queue.push_back(SequencedKillEvent {

@@ -154,16 +154,17 @@ cargo test
 cd ..
 ```
 
-构建带测试证书的 MSIX Bundle（不会安装）：
+构建签名 MSIX Bundle（不会安装）。请使用 CurrentUser/My 中与清单发布者匹配的个人代码签名证书，不要使用仓库历史中的旧测试密钥。仅做无签名编译检查时，可将第一条构建命令的 `@signing` 换为 `-DisableSigning`。
 
 ```powershell
-.\Build-DevPackage.ps1 -Configuration Release
+$signing = @{ CertificateCerPath = 'C:\Signing\public.cer'; CertificateThumbprint = 'YOUR_CERT_THUMBPRINT' }
+.\Build-DevPackage.ps1 -Configuration Release @signing
 ```
 
 生成一键 `.exe` 安装器（带依赖新人版和无依赖更新版）：
 
 ```powershell
-.\Build-ReleaseInstaller.ps1 -Configuration Release
+.\Build-ReleaseInstaller.ps1 -Configuration Release @signing
 ```
 
 首次 Release 构建会下载 FFmpeg n9 系列 LGPL 压缩包，并按照发布方的 SHA-256 清单校验，用于自定义模块视频导入；最终安装包已经携带 FFmpeg，用户安装时不需要联网下载。除非明确给 `Build-DevPackage.ps1` 传入 `-Install`，以上命令都不会安装或替换当前 Game Bar 包。

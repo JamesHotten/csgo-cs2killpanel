@@ -20,14 +20,13 @@
                 <RectangleGeometry x:Name="ViewportClip" Rect="0,0,400,300" />
             </Grid.Clip>
 
-            <canvas:CanvasControl
-                x:Name="SpriteCanvas"
+            <Grid
+                x:Name="SpriteHost"
                 Width="400"
                 Height="300"
                 HorizontalAlignment="Left"
                 VerticalAlignment="Top"
-                ClearColor="Transparent"
-                Draw="OnSpriteCanvasDraw" />
+                IsHitTestVisible="False" />
 
             <Border
                 x:Name="LoadingOverlay"

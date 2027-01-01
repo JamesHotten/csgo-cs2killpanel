@@ -10,11 +10,9 @@
     VerticalAlignment="Stretch"
     IsHitTestVisible="False">
 
-    <canvas:CanvasControl
-        x:Name="DanmakuCanvas"
+    <Grid
+        x:Name="DanmakuHost"
         HorizontalAlignment="Stretch"
         VerticalAlignment="Stretch"
-        ClearColor="Transparent"
-        Draw="OnDanmakuCanvasDraw"
         IsHitTestVisible="False" />
 </UserControl>

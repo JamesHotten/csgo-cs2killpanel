@@ -1,11 +1,11 @@
 #[cfg(test)]
-mod gsi_sanitizer_tests {
+pub(crate) mod gsi_sanitizer_tests {
     use super::{
         GsiGameVersion, parse_gsi_body, parse_gsi_body_with_version,
         sanitize_cs2_numeric_fields,
     };
 
-    fn sample_payload() -> serde_json::Value {
+    pub(crate) fn sample_payload() -> serde_json::Value {
         serde_json::json!({
             "auth": { "token": "t" },
             "map": {
@@ -81,7 +81,7 @@ mod gsi_sanitizer_tests {
                     } else if count == 2 {
                         v.as_object_mut().unwrap().remove("allplayers");
                     }
-                    let (body, version, roster) = super::parse_gsi_frame(
+                    let (body, version, roster, _) = super::parse_gsi_frame(
                         &serde_json::to_vec(&v).unwrap(), game).unwrap();
                     let player = body.player.unwrap();
                     let map = body.map.unwrap();
@@ -93,6 +93,52 @@ mod gsi_sanitizer_tests {
                     assert_eq!(label.as_deref(), Some(if count == 1 { "玩家 α" } else { fallback }));
                 }
             }
+        }
+    }
+
+    #[test]
+    fn both_game_frames_track_fire_from_reserve_ammo_and_reused_slots() {
+        use serde_json::json;
+        for game in [GsiGameVersion::Cs2, GsiGameVersion::CsgoLegacy] {
+            for weapon in ["weapon_molotov", "weapon_incgrenade"] {
+                let frame = |name: &str, ammo| {
+                    let mut v = sample_payload();
+                    v["auth"] = json!({"token":"killconfirm"});
+                    v["player"]["weapons"] = json!({"weapon_2":{
+                        "name":name,"state":"holstered","paintkit":"default","ammo_reserve":ammo
+                    }});
+                    let body = parse_gsi_body(&serde_json::to_vec(&v).unwrap(), game).unwrap();
+                    let weapons = body.player.unwrap().weapons;
+                    assert_eq!(weapons.len(), 1);
+                    weapons.into_iter().map(|(k,w)| (k,(w.name.clone(),super::inventory_ammo(&w))))
+                        .collect::<std::collections::HashMap<_,_>>()
+                };
+                let before = frame(weapon, 1);
+                for after in [frame(weapon, 0), frame("weapon_ak47", 60)] {
+                    let now = std::time::Instant::now();
+                    let fire = super::detect_thrown_grenade(&before, &after, now).unwrap();
+                    assert!(fire.is_fire);
+                    assert!(super::resolve_grenade_kill(None, Some(&fire), false, None, 0, now));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn both_games_keep_opening_evidence_from_partial_rosters() {
+        for game in [GsiGameVersion::Cs2, GsiGameVersion::CsgoLegacy] {
+            let mut v = sample_payload();
+            v["auth"] = serde_json::json!({"token":"killconfirm"});
+            let total = |v: &serde_json::Value| {
+                super::parse_gsi_frame(&serde_json::to_vec(v).unwrap(), game).unwrap().3
+            };
+            assert_eq!(total(&v), 0);
+            v["allplayers"] = serde_json::json!({
+                "0":{"team":"T","state":{"round_kills":"1"}},
+                "other":{"team":"CT","state":{"round_kills":2}},
+                "spec":{"team":"spectator","state":{"round_kills":5}}
+            });
+            assert_eq!(total(&v), 3);
         }
     }
 
@@ -205,6 +251,26 @@ mod gsi_sanitizer_tests {
 
         assert_eq!(detected, GsiGameVersion::CsgoLegacy);
         assert_eq!(parsed.player.unwrap().state.unwrap().round_kills, 1);
+    }
+
+    #[test]
+    fn source2_with_old_name_preserves_cs2_fields() {
+        for version in [serde_json::json!(14202), serde_json::json!("14202")] {
+            let mut value = sample_payload();
+            value["provider"] = serde_json::json!({
+                "name": "Counter-Strike: Global Offensive", "appid":730,
+                "version":version, "steamid":"76561198000000000", "timestamp":1700000000
+            });
+            value["auth"] = serde_json::json!({"token":"killconfirm"});
+            let (_, game) = parse_gsi_body_with_version(&serde_json::to_vec(&value).unwrap(),
+                GsiGameVersion::CsgoLegacy).unwrap();
+            assert_eq!(game, GsiGameVersion::Cs2);
+            value["provider"]["extra_field"] = serde_json::json!(true);
+            let (data, game) = parse_gsi_body_with_version(&serde_json::to_vec(&value).unwrap(),
+                GsiGameVersion::CsgoLegacy).unwrap();
+            assert_eq!(game, GsiGameVersion::Cs2);
+            assert!(data.player.is_some() && data.map.is_some());
+        }
     }
 
     #[test]

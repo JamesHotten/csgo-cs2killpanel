@@ -69,11 +69,7 @@ pub async fn events_poll(
     State(app_state): State<Arc<AppState>>,
 ) -> Response {
     if query.skip_backlog.unwrap_or(false) {
-        let mut response = Json(EventBatch {
-            cursor: app_state.events.latest_cursor(),
-            dropped: 0,
-            events: Vec::new(),
-        })
+        let mut response = Json(app_state.events.attach(query.opened_ms, unix_time_ms()).await)
         .into_response();
         response
             .headers_mut()
@@ -136,6 +132,9 @@ pub async fn test_event(
         ),
         kill_count,
         is_headshot: query.headshot.unwrap_or(false),
+        is_wallshot: query.wallshot.unwrap_or(false)
+            && !query.knife.unwrap_or(false) && !query.grenade.unwrap_or(false)
+            && !query.assist.unwrap_or(false) && query.event_kind.as_deref().is_none_or(|k| k == "kill"),
         is_knife_kill: query.knife.unwrap_or(false),
         is_grenade_kill: query.grenade.unwrap_or(false),
         is_first_kill: query.first.unwrap_or(false),
@@ -178,21 +177,7 @@ pub async fn test_event(
         let app_state_clone = app_state.clone();
         let event_clone = event.clone();
         tokio::spawn(async move {
-            let result = play_audio(
-                app_state_clone,
-                event_clone.kill_count,
-                event_clone.is_headshot,
-                event_clone.is_first_kill,
-                event_clone.is_knife_kill,
-                event_clone.is_grenade_kill,
-                event_clone.is_last_kill,
-                event_clone.is_assist,
-                event_clone.money_reward,
-                event_clone.event_kind.clone(),
-                event_clone.event_channel,
-                event_clone.play_main_animation,
-            )
-            .await;
+            let result = play_preview_audio(app_state_clone, event_clone).await;
 
             if let Err(error) = result {
                 error!("failed to play test audio: {error}");
@@ -315,8 +300,12 @@ fn crossfire_settings_response(app_state: &AppState) -> CrossfireSettingsRespons
 }
 
 async fn csol_settings_response(app_state: &AppState) -> CsolSettingsResponse {
+    let active = {
+        let preset = app_state.preset.read().await;
+        crate::soundpack::sound::is_pack_style(&preset.preset_name, preset.manifest.as_ref(), "csol")
+    };
     CsolSettingsResponse {
-        active: app_state.crossfire_mode_active.load(Ordering::Relaxed),
+        active,
         voice_picks: app_state.csol_voice_picks.read().await.clone(),
         special_voice_priority: app_state
             .csol_special_voice_priority

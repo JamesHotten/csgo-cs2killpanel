@@ -34,7 +34,7 @@ namespace KillConfirmCompatibility.Controls
                 }
                 else if (elapsed >= Cod2022SplashQueueGapMs && _cod2022UpperState.Pending.Count > 0)
                 {
-                    // Seamless MWII sequential splash handoff right after OutroChevronFlicker
+                    // Bounded handoff for a second medal or the round outcome.
                     Cod2022SplashItem next = _cod2022UpperState.Pending.Dequeue();
                     next.StartMs = nowMs;
                     _cod2022UpperState.Current = next;

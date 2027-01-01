@@ -4,6 +4,7 @@ mod api;
 mod cli;
 mod csgo_legacy;
 mod economy;
+mod diagnostics;
 mod gsi;
 mod infrastructure;
 mod server;

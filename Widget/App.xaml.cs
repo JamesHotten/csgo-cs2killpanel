@@ -25,9 +25,16 @@ namespace KillConfirmGameBar
         private const string RuntimeLogFileName = "gamebar-widget.log";
         private const long MaxRuntimeLogBytes = 512 * 1024;
 
-        private XboxGameBarWidget _gameBarWidget;
-        private SystemNavigationManagerPreview _systemNavigationPreview;
-        private bool _currentWindowIsWidget;
+        // Game Bar can restore multiple views in one App on different UI
+        // threads. Window, preview and SDK references belong to that view;
+        // removing another view's handlers throws RPC_E_WRONG_THREAD.
+        [ThreadStatic] private static XboxGameBarWidget _gameBarWidget;
+        internal XboxGameBarWidget ActiveGameBarWidget => _gameBarWidget;
+        [ThreadStatic] private static KillConfirmWidgetPage _widgetPage;
+        [ThreadStatic] private static Window _lifetimeWindow;
+        [ThreadStatic] private static Task _closingWidget;
+        [ThreadStatic] private static SystemNavigationManagerPreview _systemNavigationPreview;
+        [ThreadStatic] private static bool _currentWindowIsWidget;
         private static int _fullExitLaunchStarted;
 
         public App()
@@ -130,7 +137,11 @@ namespace KillConfirmGameBar
                 _gameBarWidget = new XboxGameBarWidget(widgetArgs, Window.Current.CoreWindow, rootFrame);
                 ConfigureWindowCloseHandling(true);
 
-                rootFrame.Navigate(typeof(KillConfirmWidgetPage), _gameBarWidget);
+                // The SDK holds the frame. Do not retain the SDK object in
+                // that same frame's navigation history after the page detaches.
+                rootFrame.Navigate(typeof(KillConfirmWidgetPage));
+                _widgetPage = rootFrame.Content as KillConfirmWidgetPage;
+                _closingWidget = null;
                 Window.Current.Activate();
                 Log("Widget window activated.");
             }
@@ -172,13 +183,16 @@ namespace KillConfirmGameBar
 
         private void ConfigureWindowCloseHandling(bool isWidget)
         {
-            Window.Current.Closed -= OnCurrentWindowClosed;
-            Window.Current.Closed += OnCurrentWindowClosed;
+            try { if (_lifetimeWindow != null) _lifetimeWindow.Closed -= OnCurrentWindowClosed; }
+            catch (Exception ex) { LogCrash("Previous window already closed: " + ex.HResult); }
+            _lifetimeWindow = Window.Current;
+            _lifetimeWindow.Closed += OnCurrentWindowClosed;
             _currentWindowIsWidget = isWidget;
 
             if (_systemNavigationPreview != null)
             {
-                _systemNavigationPreview.CloseRequested -= OnWindowCloseRequested;
+                try { _systemNavigationPreview.CloseRequested -= OnWindowCloseRequested; }
+                catch (Exception ex) { LogCrash("Previous preview already closed: " + ex.HResult); }
             }
 
             try
@@ -197,7 +211,33 @@ namespace KillConfirmGameBar
             object sender,
             SystemNavigationCloseRequestedPreviewEventArgs e)
         {
-            if (_currentWindowIsWidget || Services.CloseBehaviorSettingsStore.KeepRunningAfterSettingsClose)
+            if (_systemNavigationPreview == null || !ReferenceEquals(sender, _systemNavigationPreview)) return;
+            if (_currentWindowIsWidget)
+            {
+                // The host may skip CloseRequested. If it does provide a
+                // deferral, release the lease while the view is still valid.
+                // Leave Handled false so Game Bar remains in charge of closing.
+                var page = _widgetPage;
+                if (page == null) return;
+                var widgetDeferral = e.GetDeferral();
+                try
+                {
+                    WriteLog("R21 widget close: requested");
+                    page.DetachWidgetRuntime();
+                    _closingWidget = _closingWidget ?? page.ShutdownCompanionAsync();
+                    await Task.WhenAny(_closingWidget, Task.Delay(500));
+                }
+                catch (Exception ex)
+                {
+                    LogCrash("Widget close request: " + ex.HResult);
+                }
+                finally
+                {
+                    widgetDeferral.Complete();
+                }
+                return;
+            }
+            if (Services.CloseBehaviorSettingsStore.KeepRunningAfterSettingsClose)
             {
                 return;
             }
@@ -218,26 +258,36 @@ namespace KillConfirmGameBar
             }
         }
 
-        private async void OnCurrentWindowClosed(object sender, CoreWindowEventArgs e)
+        private void OnCurrentWindowClosed(object sender, CoreWindowEventArgs e)
         {
-            Window.Current.Closed -= OnCurrentWindowClosed;
-            if (_systemNavigationPreview != null)
-            {
-                _systemNavigationPreview.CloseRequested -= OnWindowCloseRequested;
-                _systemNavigationPreview = null;
-            }
-
-            _gameBarWidget = null;
+            // An older Window may deliver Closed after the replacement view
+            // has activated. Never detach the new widget or its service lease.
+            if (_lifetimeWindow == null || !ReferenceEquals(sender, _lifetimeWindow)) return;
+            var window = _lifetimeWindow;
+            _lifetimeWindow = null;
+            var preview = _systemNavigationPreview;
+            _systemNavigationPreview = null;
+            try { window.Closed -= OnCurrentWindowClosed; }
+            catch (Exception ex) { LogCrash("Window close unsubscribe: " + ex.HResult); }
+            try { if (preview != null) preview.CloseRequested -= OnWindowCloseRequested; }
+            catch (Exception ex) { LogCrash("Preview close unsubscribe: " + ex.HResult); }
+            // Closed has no deferral. Do not post an async continuation to a
+            // disappearing CoreWindow, or resolve Window.Current after close.
             if (_currentWindowIsWidget)
             {
-                await ShutdownCompanionFromCurrentFrameAsync();
+                // Never start an HTTP/WinRT operation from Closed. Suspension
+                // has its own deferral; otherwise the companion observes PID exit.
+                var page = _widgetPage;
+                _widgetPage = null;
+                try { page?.DetachWidgetRuntime(); }
+                catch (Exception ex) { LogCrash("Widget close detach: " + ex.HResult); }
+                finally { _gameBarWidget = null; }
+                WriteLog(_closingWidget == null ? "R22 widget close: detached (host close)"
+                                                : "R22 widget close: detached (preview)");
+                return;
             }
-            else if (!Services.CloseBehaviorSettingsStore.KeepRunningAfterSettingsClose)
-            {
-                await RequestFullExitAsync();
-            }
-
-            Log(_currentWindowIsWidget ? "Widget window closed." : "Settings window closed.");
+            if (!_currentWindowIsWidget && !Services.CloseBehaviorSettingsStore.KeepRunningAfterSettingsClose)
+                _ = RequestFullExitAsync();
         }
 
         internal static async Task<bool> RequestFullExitAsync()
@@ -288,10 +338,30 @@ namespace KillConfirmGameBar
                 // Suspending is the last reliable callback UWP receives during
                 // normal app shutdown. Always release this process's service
                 // lease; the companion also watches the PID for crash/kill cases.
-                _gameBarWidget = null;
+                var release = _closingWidget;
+                // A different Game Bar view may have replaced this view.
+                // Its service lease belongs to this PID too.
+                if (_widgetPage == null && KillConfirmWidgetPage.HasWidgetClient) return;
+                if (_currentWindowIsWidget)
+                {
+                    // Last-window suspension can arrive without Closed.
+                    var page = _widgetPage;
+                    _widgetPage = null;
+                    try { page?.DetachWidgetRuntime(); }
+                    finally { _gameBarWidget = null; }
+                    if (release == null)
+                    {
+                        release = page != null
+                            ? page.ShutdownCompanionAsync()
+                            : Task.Run(KillConfirmWidgetPage.RequestServiceShutdownAsync);
+                        _closingWidget = release;
+                    }
+                    await Task.WhenAny(release, Task.Delay(750));
+                    return;
+                }
                 await ShutdownCompanionFromCurrentFrameAsync();
-                Log("App suspending.");
             }
+            catch (Exception ex) { LogCrash("Suspend cleanup: " + ex.HResult); }
             finally
             {
                 deferral.Complete();

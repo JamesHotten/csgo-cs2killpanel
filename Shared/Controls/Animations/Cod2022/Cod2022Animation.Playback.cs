@@ -37,7 +37,8 @@ namespace KillConfirmCompatibility.Controls
             int moneyReward,
             string eventKind,
             int roundNumber = 0,
-            bool isFromLol = false)
+            bool isFromLol = false,
+            bool isWallshot = false)
         {
             QueuePreparedPlayback("Cod2022Crosshair", () =>
             {
@@ -88,6 +89,13 @@ namespace KillConfirmCompatibility.Controls
                     useChinese,
                     out scoreLines,
                     out splashDefs);
+
+                // Reuse the base kill line without changing XP, modifiers or the splash queue.
+                if (isCombatKill && isWallshot && !isFromLol && scoreLines.Count > 0
+                    && scoreLines[0] == Cod2022Phrases["kill"].GetText(useChinese))
+                {
+                    scoreLines[0] = useChinese ? "穿墙击杀" : "WALLBANG";
+                }
 
                 // Avoid clobbering an active lethal hitmarker when CS GSI emits round_win on the same tick as final kill
                 bool preserveActiveKillMarker = normalizedKind == "round_win"
@@ -202,8 +210,15 @@ namespace KillConfirmCompatibility.Controls
                     splashDefs.Add(Cod2022Phrases["kill"]);
                 }
 
+                // Never drain stale medals from earlier kills. Keep the first
+                // and final medal of this event; all score lines remain intact.
+                // A win immediately after defusing must not erase the defuse.
+                _cod2022UpperState.Pending.Clear();
+                if (normalizedKind != "round_win" && splashDefs.Count > 0)
+                    _cod2022UpperState.Current = null;
                 for (int i = 0; i < splashDefs.Count; i++)
                 {
+                    if (i != 0 && i != splashDefs.Count - 1) continue;
                     Cod2022PhraseDef def = splashDefs[i];
                     _cod2022UpperState.TotalSplashCounter++;
                     int countVal = ((_cod2022UpperState.TotalSplashCounter - 1) % 999) + 1;
@@ -234,7 +249,8 @@ namespace KillConfirmCompatibility.Controls
             string targetName,
             string weaponName,
             string eventKind,
-            bool isFromLol = false)
+            bool isFromLol = false,
+            bool isWallshot = false)
         {
             QueuePreparedPlayback("Cod2022Lower", () =>
             {
@@ -255,7 +271,9 @@ namespace KillConfirmCompatibility.Controls
                 bool isNonCombat = IsCod2022NonCombatKind(normalizedKind)
                     || IsCod2022LolStructureOrMonster(normalizedKind, weaponName);
 
-                string resolvedVerb = ResolveCod2022LowerVerb(isAssist, normalizedKind, weaponName, useChinese);
+                string resolvedVerb = isWallshot && !isAssist && !isNonCombat && !isFromLol && killCount > 0
+                    ? (useChinese ? "穿墙击杀 " : "WALLBANG ")
+                    : ResolveCod2022LowerVerb(isAssist, normalizedKind, weaponName, useChinese);
                 string resolvedTarget = ResolveCod2022LowerTarget(
                     targetName,
                     weaponName,

@@ -34,6 +34,12 @@ namespace KillConfirmGameBar
                 return true;
             }
 
+            if (style == GameStyleMode.Sanguosha)
+            {
+                return killEvent.IsEconomyEvent
+                    && string.Equals(killEvent.EventKind, "bomb_defuse", StringComparison.OrdinalIgnoreCase);
+            }
+
             if (style == GameStyleMode.Crossfire && IsBombObjectiveEvent(killEvent))
             {
                 return true;
@@ -127,12 +133,18 @@ namespace KillConfirmGameBar
         {
             PlayAuxiliaryKillMarkIfEnabled(killEvent);
             CrossfireGameplaySettingsValues settings = CrossfireGameplaySettingsStore.Load();
-            LowerFeedbackAnimation.PlayCodeKill(
-                ResolveCrossfirePrimaryAnimationKey(killEvent, settings), killEvent.WeaponBadgeKey);
+            string action = ResolveCrossfirePrimaryAnimationKey(killEvent, settings);
+            if (action == "wallshot" || action == "headwallshot" || action == "headwallshot_gold")
+            {
+                string fallback = ResolveCrossfirePrimaryAnimationKey(killEvent, settings, allowWallshot: false);
+                LowerFeedbackAnimation.PlayCrossfireWallshot(action, killEvent.WeaponBadgeKey, fallback, killEvent);
+                return;
+            }
+            LowerFeedbackAnimation.PlayCodeKill(action, killEvent.WeaponBadgeKey, killEvent);
         }
 
         private static string ResolveCrossfirePrimaryAnimationKey(
-            KillEvent killEvent, CrossfireGameplaySettingsValues settings)
+            KillEvent killEvent, CrossfireGameplaySettingsValues settings, bool allowWallshot = true)
         {
             string eventKind = killEvent.EventKind ?? killEvent.AnimationKey;
             if (string.Equals(eventKind, "bomb_plant", StringComparison.OrdinalIgnoreCase)
@@ -148,13 +160,15 @@ namespace KillConfirmGameBar
 
             // Event-specific art can be supplied by an imported CF pack.
             // These keys require an explicit event; a normal kill is never inferred to be a wall shot.
-            switch ((killEvent.AnimationKey ?? string.Empty).ToLowerInvariant())
+            string requested = (killEvent.AnimationKey ?? string.Empty).ToLowerInvariant();
+            switch (requested)
             {
-                case "wallshot": case "headwallshot": case "headwallshot_gold": case "revenge": case "smash":
-                    return killEvent.AnimationKey.ToLowerInvariant();
+                case "revenge": case "smash":
+                    return requested;
             }
 
-            bool knifeIconWins = killEvent.IsKnifeKill
+            // A confirmed throw takes precedence over a knife held after release.
+            bool knifeIconWins = killEvent.IsKnifeKill && !killEvent.IsGrenadeKill
                 && (killEvent.KillCount < 2 || settings.KnifeSpecialIconPriority);
             if (knifeIconWins)
             {
@@ -170,6 +184,18 @@ namespace KillConfirmGameBar
 
             bool explicitHeadshotIcon = string.Equals(killEvent.AnimationKey, "headshot_vvip", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(killEvent.AnimationKey, "headshot_gold_vvip", StringComparison.OrdinalIgnoreCase);
+            bool explicitWallshot = requested == "wallshot" || requested == "headwallshot" || requested == "headwallshot_gold";
+            bool useFirstOrLastEffect = (killEvent.IsFirstKill && settings.FirstKillEffectEnabled)
+                || (killEvent.IsLastKill && settings.LastKillEffectEnabled);
+            if (allowWallshot && (killEvent.IsWallshot || explicitWallshot) && !explicitHeadshotIcon
+                && !killEvent.IsKnifeKill && !killEvent.IsGrenadeKill && !killEvent.IsAssist
+                && WallshotSettingsStore.Enabled
+                && ((killEvent.KillCount < 2 && !killEvent.IsLastKill) || WallshotSettingsStore.CrossfirePriority))
+            {
+                if (explicitWallshot) return requested;
+                if (!killEvent.IsHeadshot) return "wallshot";
+                return useFirstOrLastEffect ? "headwallshot_gold" : "headwallshot";
+            }
             bool headshotIconWins = (killEvent.IsHeadshot || explicitHeadshotIcon)
                 && !killEvent.IsKnifeKill && !killEvent.IsGrenadeKill
                 && (killEvent.KillCount < 2 || settings.HeadshotSpecialIconPriority);
@@ -179,8 +205,6 @@ namespace KillConfirmGameBar
                 {
                     return killEvent.AnimationKey;
                 }
-                bool useFirstOrLastEffect = (killEvent.IsFirstKill && settings.FirstKillEffectEnabled)
-                    || (killEvent.IsLastKill && settings.LastKillEffectEnabled);
                 return useFirstOrLastEffect ? "headshot_gold" : "headshot";
             }
 
@@ -227,7 +251,7 @@ namespace KillConfirmGameBar
             if (killEvent.IsAssist
                 || string.Equals(killEvent.AnimationKey, "assist", StringComparison.OrdinalIgnoreCase))
             {
-                LowerBadgeAnimation.PlayCodeKill("assist");
+                LowerBadgeAnimation.PlayCodeKill("assist", null, killEvent);
                 return;
             }
 
@@ -238,7 +262,7 @@ namespace KillConfirmGameBar
                     return;
                 }
 
-                LowerBadgeAnimation.PlayCodeKill("lastkill");
+                LowerBadgeAnimation.PlayCodeKill("lastkill", null, killEvent);
                 return;
             }
 
@@ -249,7 +273,7 @@ namespace KillConfirmGameBar
                     return;
                 }
 
-                LowerBadgeAnimation.PlayCodeKill("firstkill");
+                LowerBadgeAnimation.PlayCodeKill("firstkill", null, killEvent);
             }
         }
 
@@ -347,6 +371,11 @@ namespace KillConfirmGameBar
             if (preset.IsHeadshot)
             {
                 query.Add("headshot=true");
+            }
+
+            if (preset.IsWallshot)
+            {
+                query.Add("wallshot=true");
             }
 
             if (preset.IsKnifeKill)

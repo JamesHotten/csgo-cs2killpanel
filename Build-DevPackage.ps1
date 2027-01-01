@@ -46,16 +46,17 @@ $WidgetRoot = Join-Path $Root "Widget"
 $PackageRoot = Join-Path $Root "Package"
 $PackageProjectPath = Join-Path $PackageRoot "KillConfirmGameBar.Package.wapproj"
 $PackagedServiceRoot = Join-Path $WidgetRoot "KillConfirmService"
-$DefaultCertPfx = Join-Path $WidgetRoot "KillConfirmGameBar_TemporaryKey.pfx"
-$DefaultCertCer = Join-Path $WidgetRoot "KillConfirmGameBar_TemporaryKey.cer"
-if (-not $CertificatePfxPath -and (Test-Path $DefaultCertPfx)) {
-    $CertificatePfxPath = $DefaultCertPfx
-    if (-not $CertificatePassword) {
-        $CertificatePassword = "test"
+if ($DisableSigning -and $Install) { throw "Cannot install an unsigned build." }
+if (-not $DisableSigning) {
+    if (-not $CertificateCerPath -or (-not $CertificatePfxPath -and -not $CertificateThumbprint)) {
+        throw "Specify CertificateCerPath and either CertificateThumbprint (CurrentUser/My) or CertificatePfxPath. For build-only checks use -DisableSigning."
     }
-}
-if (-not $CertificateCerPath -and (Test-Path $DefaultCertCer)) {
-    $CertificateCerPath = $DefaultCertCer
+    $publicCert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new((Get-Item -LiteralPath $CertificateCerPath).FullName)
+    if ($publicCert.HasPrivateKey -or $publicCert.Thumbprint -eq 'C00A9CB110C12787AD185DF8F6D631908F07526E' -or
+        ($CertificateThumbprint -and $CertificateThumbprint -ne $publicCert.Thumbprint)) {
+        throw "Refusing retired, mismatched or non-public signing certificate."
+    }
+    $CertificateThumbprint = $publicCert.Thumbprint
 }
 $PackageFamilyName = "KillConfirmGameBar.Overlay_5jgcw66eyez0m"
 
@@ -328,7 +329,7 @@ finally {
 
 # 4. 签名与证书输出
 Write-Host "`n[3/4] 对 MSIX Bundle 执行 Authenticode 数字签名..." -ForegroundColor Yellow
-if (-not $DisableSigning -and $SignToolPath -and (Test-Path $CertificatePfxPath)) {
+if (-not $DisableSigning -and $SignToolPath -and $CertificatePfxPath) {
     $signingCertificate = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new(
         $CertificatePfxPath,
         $CertificatePassword)
@@ -345,16 +346,20 @@ if (-not $DisableSigning -and $SignToolPath -and (Test-Path $CertificatePfxPath)
         throw "SignTool 签名失败 (ExitCode: $LASTEXITCODE)"
     }
 }
+elseif (-not $DisableSigning -and $SignToolPath -and $CertificateThumbprint) {
+    & $SignToolPath sign /fd SHA256 /s My /sha1 $CertificateThumbprint $FinalPackagePath
+    if ($LASTEXITCODE -ne 0) { throw "SignTool failed (ExitCode: $LASTEXITCODE)" }
+}
 elseif ($DisableSigning) {
     Write-Host "  已按参数禁用额外签名。" -ForegroundColor DarkGray
 }
 else {
-    Write-Warning "未找到 signtool 或证书文件，跳过额外显式重签名。"
+    throw "SignTool not found."
 }
 
 $FinalCerPath = Join-Path $OutputDir "KillConfirmGameBar_TemporaryKey.cer"
-if ($CertificateCerPath -and (Test-Path $CertificateCerPath)) {
-    Copy-Item -LiteralPath $CertificateCerPath -Destination $FinalCerPath -Force
+if (-not $DisableSigning) {
+    [IO.File]::WriteAllBytes($FinalCerPath, $publicCert.RawData)
 }
 
 # 清理临时打包文件夹

@@ -60,15 +60,23 @@ $source += @'
         }
         var ui=new CsolLastKillProbe();
         ApplicationData.Current.LocalSettings.Values["CsolFirstLastIcon"]="firstkill";
+        foreach(var legacy in new[]{"firstkill","revenge"}) {
+            ApplicationData.Current.LocalSettings.Values["CsolLastKillIcon"]=legacy;
+            if(CsolVoiceSettingsStore.Load().LastKillIcon!="lastkill") throw new Exception("Migration failed");
+        }
         foreach(int count in new[]{1,2,3,4,5,8,10}) {
             ui.PlayCsolPrimaryAnimation(new KillEvent{KillCount=count,IsFirstKill=count==1,IsLastKill=true});
-            if(LowerFeedbackAnimation.Result!=count+":revenge") throw new Exception("Wrong live label");
+            if(LowerFeedbackAnimation.Result!=count+":lastkill") throw new Exception("Wrong live label");
         }
         ui.PlayCsolPrimaryAnimation(new KillEvent{KillCount=1,IsFirstKill=true});
         if(LowerFeedbackAnimation.Result!="1:firstkill") throw new Exception("First kill changed");
-        ApplicationData.Current.LocalSettings.Values["CsolLastKillIcon"]="firstkill";
-        ui.PlayCsolPrimaryAnimation(new KillEvent{KillCount=2,IsLastKill=true});
-        if(LowerFeedbackAnimation.Result!="2:firstkill") throw new Exception("Explicit choice lost");
+        foreach(var choice in new[]{"firstkill","revenge","lastkill"}) {
+            var settings=CsolVoiceSettingsStore.Load();
+            settings.LastKillIcon=choice;
+            CsolVoiceSettingsStore.Save(settings);
+            ui.PlayCsolPrimaryAnimation(new KillEvent{KillCount=2,IsLastKill=true});
+            if(LowerFeedbackAnimation.Result!="2:"+choice) throw new Exception("Explicit choice lost");
+        }
     }
 }
 '@

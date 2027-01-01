@@ -12,6 +12,7 @@ mod tests {
             event_channel: EventChannel::Combat,
             kill_count,
             is_headshot: false,
+            is_wallshot: false,
             is_knife_kill: false,
             is_grenade_kill: false,
             is_first_kill: false,

@@ -213,6 +213,8 @@ namespace KillConfirmGameBar
             {
                 ["one"] = new TestPreset(1),
                 ["one_hs"] = new TestPreset(1, isHeadshot: true),
+                ["one_wall"] = new TestPreset(1, isWallshot: true),
+                ["one_wall_hs"] = new TestPreset(1, isHeadshot: true, isWallshot: true),
                 ["one_knife"] = new TestPreset(1, isKnifeKill: true),
                 ["one_grenade"] = new TestPreset(1, isGrenadeKill: true, weaponName: "HE Grenade"),
                 ["one_first"] = new TestPreset(1, isFirstKill: true),
@@ -239,6 +241,8 @@ namespace KillConfirmGameBar
             };
 
         private XboxGameBarWidget _widget;
+        private Windows.Graphics.Display.DisplayInformation _hostDisplay;
+        private UIElement _pointerRoot;
         private KillEventClient _eventClient;
         private double _legacyPrimaryVerticalOffset;
         private double _legacyPrimaryHorizontalOffset;
@@ -322,6 +326,7 @@ namespace KillConfirmGameBar
             WireMoveWindowEvents();
             if (Window.Current?.Content is UIElement windowRoot)
             {
+                _pointerRoot = windowRoot;
                 windowRoot.AddHandler(
                     UIElement.PointerPressedEvent,
                     new PointerEventHandler(OnWindowPointerPressed),
@@ -357,21 +362,120 @@ namespace KillConfirmGameBar
             Unloaded += OnWidgetPageUnloaded;
         }
 
+        private Storyboard _teamBonusFade;
+
+        private void ShowTeamBonus(KillEvent item)
+        {
+            GameStyleMode style = GameStyleService.Current;
+            // Follow the original money row's layer and display mode. Never
+            // turn native XP, disabled popups or amount-free feeds into cash.
+            bool upper = style == GameStyleMode.Rdr2;
+            bool crosshair = style == GameStyleMode.ModernWarfare2019 || style == GameStyleMode.Cod2022
+                || style == GameStyleMode.LeagueOfLegends;
+            if (style == GameStyleMode.Pubg || style == GameStyleMode.WarThunder
+                || (!crosshair && !IsEconomyPresentationStyle(style))
+                || (upper && Rdr2SettingsStore.LoadBountyDisplayMode() != Rdr2SettingsStore.BountyCash)
+                || (style == GameStyleMode.Cod2022 && Cod2022SettingsStore.LoadPointsDisplayMode() != Cod2022SettingsStore.PointsReward))
+                return;
+            var visibility = KillFeedbackVisibilitySettingsStore.Load(style);
+            if (!(upper ? visibility.UpperEnabled : crosshair ? visibility.CrosshairEnabled : visibility.LowerEnabled)) return;
+            string label = LocalizationManager.Current == UiLanguage.SimplifiedChinese
+                ? "团队消灭奖励" : "Team elimination bonus";
+            if (style == GameStyleMode.DeltaForce)
+            {
+                ConfigureFeedbackAppearance(LowerFeedbackAnimation, visibility, KillFeedbackLayer.Lower);
+                LowerFeedbackAnimation.TraceLowerSurface(item);
+                LowerFeedbackAnimation.ShowDeltaForceTeamBonus(label, item.MoneyReward, item.RoundNumber, item.MoneyEpoch);
+                return;
+            }
+
+            _teamBonusFade?.Stop();
+            var text = upper ? UpperTeamBonus : crosshair ? CrosshairTeamBonus : LowerTeamBonus;
+            string amount = upper ? "$" + (item.MoneyReward / 10.0).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)
+                : style == GameStyleMode.LeagueOfLegends ? item.MoneyReward + "g" : "$" + item.MoneyReward;
+            text.Text = label + " +" + amount;
+            double peak = (upper ? visibility.UpperOpacityPercent
+                : crosshair ? visibility.CrosshairOpacityPercent : visibility.LowerOpacityPercent) / 100.0;
+            var opacity = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+            opacity.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = TimeSpan.Zero, Value = peak });
+            opacity.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(1400), Value = peak });
+            opacity.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(1700), Value = 0 });
+            Storyboard.SetTarget(opacity, text);
+            Storyboard.SetTargetProperty(opacity, "Opacity");
+            _teamBonusFade = new Storyboard();
+            _teamBonusFade.Children.Add(opacity);
+            _teamBonusFade.Begin();
+        }
+
+        private Storyboard _wallshotFade;
+        private double _wallshotOpacity;
+
+        private void UpdateWallshotBadge(GameStyleMode style, KillEvent killEvent,
+            KillFeedbackVisibilitySettingsValues visibility)
+        {
+            _wallshotFade?.Stop();
+            if ((style != GameStyleMode.Csol && style != GameStyleMode.Valorant)
+                || !visibility.LowerEnabled || !IsWallshotKill(killEvent) || !WallshotSettingsStore.BadgeEnabled)
+                return;
+
+            WallshotText.Text = LocalizationManager.Current == UiLanguage.SimplifiedChinese
+                ? (killEvent.IsHeadshot ? "穿墙爆头" : "穿墙")
+                : (killEvent.IsHeadshot ? "WALLBANG · HS" : "WALLBANG");
+            double peak = visibility.LowerOpacityPercent / 100.0;
+            if (_wallshotFade == null || _wallshotOpacity != peak)
+            {
+                var opacity = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop };
+                opacity.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = TimeSpan.Zero, Value = peak });
+                opacity.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(700), Value = peak });
+                opacity.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(950), Value = 0 });
+                Storyboard.SetTarget(opacity, WallshotBadge);
+                Storyboard.SetTargetProperty(opacity, "Opacity");
+                _wallshotFade = new Storyboard();
+                _wallshotFade.Children.Add(opacity);
+                _wallshotOpacity = peak;
+            }
+            _wallshotFade.Begin();
+        }
+
         private void OnWidgetPageUnloaded(object sender, RoutedEventArgs e)
         {
+            DetachWidgetRuntime();
+        }
+
+        internal void DetachWidgetRuntime()
+        {
+            if (!_isPageActive) return;
+            _isPageActive = false;
+            _animationPreloadToken++;
+            StopKillEventClient();
             // Closing a Game Bar widget does not always navigate the Frame away.
             // Detach static events here as well so callbacks cannot touch XAML
             // objects after their COM wrappers have been released.
-            _isPageActive = false;
             GameStyleService.Changed -= OnGameStyleServiceChanged;
             PackCatalogService.CatalogChanged -= OnPackCatalogChanged;
             GsiGameVersionSettingsStore.VersionChanged -= OnGsiGameVersionChanged;
-            _controlPanelStateTimer?.Stop();
-            _statusHintTimer?.Stop();
+            TryDetach(() => _wallshotFade?.Stop());
+            TryDetach(() => _teamBonusFade?.Stop());
+            TryDetach(() => _controlPanelStateTimer?.Stop());
+            TryDetach(() => _statusHintTimer?.Stop());
+            TryDetach(StopAutoCloseGameExitMonitoring);
+            DetachHostEvents();
+            TryDetach(() => DanmakuOverlayControl?.DetachWidgetCanvas());
+            TryDetach(() => LowerFeedbackAnimation?.DetachWidgetCanvas());
+            TryDetach(() => LowerBadgeAnimation?.DetachWidgetCanvas());
+            TryDetach(() => CrosshairFeedbackAnimation?.DetachWidgetCanvas());
+            TryDetach(() => UpperFeedbackAnimation?.DetachWidgetCanvas());
+        }
+
+        private static void TryDetach(Action release)
+        {
+            try { release(); }
+            catch (Exception ex) { App.LogCrash("Widget detach: " + ex.HResult); }
         }
 
         protected override void OnNavigatedTo(NavigationEventArgs e)
         {
+            _openingMs = HasWidgetClient ? 0 : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             _isPageActive = true;
             // These service events are static, so their subscriptions must
             // follow the page lifetime. Otherwise an old page remains alive
@@ -382,7 +486,7 @@ namespace KillConfirmGameBar
             PackCatalogService.CatalogChanged -= OnPackCatalogChanged;
             PackCatalogService.CatalogChanged += OnPackCatalogChanged;
             GsiGameVersionSettingsStore.VersionChanged += OnGsiGameVersionChanged;
-            _widget = e.Parameter as XboxGameBarWidget;
+            _widget = (Application.Current as App)?.ActiveGameBarWidget;
             if (_widget != null)
             {
                 _widget.VisibleChanged += OnWidgetVisibleChanged;
@@ -396,6 +500,7 @@ namespace KillConfirmGameBar
             try
             {
                 var display = Windows.Graphics.Display.DisplayInformation.GetForCurrentView();
+                _hostDisplay = display;
                 display.DpiChanged -= OnDisplayChanged;
                 display.DpiChanged += OnDisplayChanged;
                 display.OrientationChanged -= OnDisplayChanged;
@@ -445,45 +550,35 @@ namespace KillConfirmGameBar
             }
         }
 
-        protected override void OnNavigatedFrom(NavigationEventArgs e)
+        private void DetachHostEvents()
         {
-            _isPageActive = false;
-            try
+            var display = _hostDisplay;
+            _hostDisplay = null;
+            if (display != null)
             {
-                var display = Windows.Graphics.Display.DisplayInformation.GetForCurrentView();
-                display.DpiChanged -= OnDisplayChanged;
-                display.OrientationChanged -= OnDisplayChanged;
-                Windows.Graphics.Display.DisplayInformation.DisplayContentsInvalidated -= OnDisplayContentsInvalidated;
+                TryDetach(() => display.DpiChanged -= OnDisplayChanged);
+                TryDetach(() => display.OrientationChanged -= OnDisplayChanged);
             }
-            catch (Exception)
-            {
-            }
-            GameStyleService.Changed -= OnGameStyleServiceChanged;
-            PackCatalogService.CatalogChanged -= OnPackCatalogChanged;
-            _animationPreloadToken++;
-            LowerFeedbackAnimation?.ReleaseAnimationResourcesForPackChange();
-            LowerBadgeAnimation?.ReleaseAnimationResourcesForPackChange();
-            CrosshairFeedbackAnimation?.ReleaseAnimationResourcesForPackChange();
-            UpperFeedbackAnimation?.ReleaseAnimationResourcesForPackChange();
-            GsiGameVersionSettingsStore.VersionChanged -= OnGsiGameVersionChanged;
-            if (_widget != null)
+            TryDetach(() => Windows.Graphics.Display.DisplayInformation.DisplayContentsInvalidated -= OnDisplayContentsInvalidated);
+            var widget = _widget;
+            _widget = null;
+            if (widget != null)
             {
                 GameBarRuntimeStatusStore.MarkInactive();
-                _widget.VisibleChanged -= OnWidgetVisibleChanged;
-                _widget.GameBarDisplayModeChanged -= OnGameBarDisplayModeChanged;
-                _widget.WindowStateChanged -= OnWidgetWindowStateChanged;
-                _widget.ClickThroughEnabledChanged -= OnClickThroughEnabledChanged;
-                _widget.PinnedChanged -= OnWidgetPinnedChanged;
+                TryDetach(() => widget.VisibleChanged -= OnWidgetVisibleChanged);
+                TryDetach(() => widget.GameBarDisplayModeChanged -= OnGameBarDisplayModeChanged);
+                TryDetach(() => widget.WindowStateChanged -= OnWidgetWindowStateChanged);
+                TryDetach(() => widget.ClickThroughEnabledChanged -= OnClickThroughEnabledChanged);
+                TryDetach(() => widget.PinnedChanged -= OnWidgetPinnedChanged);
             }
+            var root = _pointerRoot;
+            _pointerRoot = null;
+            TryDetach(() => root?.RemoveHandler(UIElement.PointerPressedEvent, (PointerEventHandler)OnWindowPointerPressed));
+        }
 
-            _controlPanelStateTimer.Stop();
-            _statusHintTimer.Stop();
-            StopAutoCloseGameExitMonitoring();
-            _widget = null;
-            if (Window.Current?.Content is UIElement windowRoot)
-            {
-                windowRoot.RemoveHandler(UIElement.PointerPressedEvent, (PointerEventHandler)OnWindowPointerPressed);
-            }
+        protected override void OnNavigatedFrom(NavigationEventArgs e)
+        {
+            DetachWidgetRuntime();
             _ = ShutdownCompanionAsync();
 
             base.OnNavigatedFrom(e);

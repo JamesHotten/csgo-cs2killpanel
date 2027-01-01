@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>R15 补丁版 · 实战验收记录</title>
+<style>
+*{box-sizing:border-box}
+:root{font:16px/1.65 "Segoe UI","Microsoft YaHei",sans-serif;color:#15283a;background:#f1f5f7;--ink:#102638;--teal:#07665d;--sub:#496170}
+body{margin:0}main,nav>div{max-width:1200px;margin:auto;padding:0 22px}
+header{padding:26px 0 16px} h1,h2,h3,p{margin:0}h1{font-size:clamp(26px,4vw,40px);letter-spacing:-.03em}
+h2{font-size:21px}h3{font-size:16px}p{margin:6px 0}strong{color:var(--teal)}
+small,.label{font-size:13px;font-weight:650;color:var(--sub);letter-spacing:.03em}a{color:var(--teal);text-decoration-thickness:1px;text-underline-offset:3px}
+nav{background:var(--ink);color:#fff;position:sticky;top:0;z-index:5} nav>div, .tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+nav>div{padding-block:11px}button,select,input,textarea{font:inherit;padding:7px 11px;border:1px solid #b3c6cc;border-radius:7px;background:white;max-width:100%;color:var(--ink)}
+nav button{color:white;border-color:#67818d;background:#1a4353}button,select,summary{cursor:pointer}
+nav button:hover{background:#356272} button:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid #f0ae46}
+#count{font-size:14px;flex:1;text-align:right}#hint{font-size:13px;color:#c2edeb}
+
+details,section{background:white;border:1px solid #d6e1e5;border-radius:12px;margin:16px 0;overflow:hidden}
+details{padding:13px 19px}summary{font-weight:650;color:#17595a}li{margin:.4em 0}
+code{color:#143e54;background:#edf3f5;overflow-wrap:anywhere;font-size:.92em;padding:2px 4px}
+.intro{border-left:5px solid #1cb09e;background:#e1f4ef;padding:12px 18px;border-radius:4px}
+.group{padding:17px 18px;background:#e6edf0} .group p{font-size:15px;color:#3d5262}.row{display:grid;gap:15px;grid-template-columns:1fr 2fr 2.15fr 1.34fr;border-top:1px solid #e0e7ea;padding:17px 18px;font-size:14px;break-inside:avoid}
+.mark{font-size:13px;font-weight:700;color:#255468}.core .mark{color:#9a4a06}.row select,.row textarea{width:100%;font-size:14px;padding:5px 8px;display:block}.row textarea{margin-top:6px;resize:vertical;min-height:62px}
+.row[data-result="通过"]{background:#edf9f4}.row[data-result="异常"]{background:#fff0eb}.row[data-result="待确认"]{background:#fff9e5}
+[hidden]{display:none!important}.tools{margin-top:12px}.tools>label{flex:1;min-width:224px;font-size:14px}.tools input{width:100%}footer{padding:5px 0 35px;font-size:14px}
+@media(max-width:850px){.row{grid-template-columns:1fr 1fr}.row h3{display:inline}.row>div:first-child,.row>div:last-child{grid-column:1/-1}nav{position:static}#count{text-align:left}main,nav>div{padding-inline:12px}}
+@media(max-width:540px){.row{grid-template-columns:1fr;gap:9px}.row,.group{padding:14px}nav select{flex:1}#count{flex-basis:100%}}
+@media print{nav,.tools,#hint,details{display:none}body{background:white}section{overflow:visible} .row{grid-template-columns:1fr 2fr 2fr 1fr;font-size:10pt;padding:9px} .row select,.row textarea{font-size:9pt} .group{break-after:avoid} a{text-decoration:none}}
+
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="label">KILL CONFIRM OVERLAY　/　5.2.0.6　·　R15 PATCH　/　离线测试单</div>
+<h1>实战验收：从识别到画面与声音</h1>
+<p>先做 <strong>12 项优先测试</strong>，只想复核上次故障就先做 P1、D1、D2。进阶项目按条件补做。自动回归不代替真人验收，下方初始均为未测。</p>
+</header>
+<div class="intro">
+<b>完整顺序：P 预览 → C 纯净 Legacy → D 独立服 → B 纯 CS2 → A 本地日志 → E 视角 → X 扩展。</b>
+<p>先纯后增强，避免旧日志干扰。E 组随同其他组做，S 表按常用风格选测。快捷路线直接做 D，若随后回测 C，先停服并等桥日志静默超过 3 分钟。</p>
+</div>
+<details open><summary>测试前设置与录制　·　每组单独录，预览与实战分开</summary>
+<ol>
+<li>只运行被测游戏。按 <b>Win + G</b>，打开并固定 Kill Confirm Overlay，选对游戏来源；确认 SVC 可用、动画加载完成，进图后 GSI 有新数据。关掉循环预览。旧文件存在或指示灯亮不能证明本局已接入。</li>
+<li>记下原设置。主测用 CF 原版图标、SWAT 语音、正常音量；打开“穿墙提示（全局）”“CF 穿墙图标优先”“附加穿墙标签”“最终击杀特效”。刀、雷的图标和语音优先级分别设为特殊优先。用按生命累计的连杀模式或循环上限 ≥5；开观战、回放、接管效果。要听第五杀的数字，将“最终击杀语音”选为“原击杀音效”，用普通枪杀收尾，避免特殊语音盖过连杀。</li>
+<li>每个实战组，在进图前或首回合准备时双击项目根目录的 <code>Tools\GSI\Start.cmd</code>，收到数据后确认产生新文件并增长。结束双击 <code>Tools\GSI\Stop.cmd</code>。每张录制票据最长 30 分钟、单文件最多 32 MiB；分段建议每 15～20 分钟。重启服务可能产生新文件，票据不续时。Stop 不关闭服务器日志。</li>
+<li>录制目录：<code>%LOCALAPPDATA%\Packages\KillConfirmGameBar.Overlay_5jgcw66eyez0m\LocalState\Diagnostics</code>。独立服核对 <code>D:\CSGOServer\server\csgo\addons\sourcemod\logs\killconfirm_bridge.log</code>；CS2 辅助参考 <code>game\csgo\killconfirm_logs</code>。不要安装客户端 Mod、清日志或重写 CFG。</li>
+</ol>
+</details>
+<details><summary>通过标准、记录方法和已知边界</summary>
+<ul>
+<li>以游戏右上角、服务器事件、当前主视角核对，再分别记画面和声音。成功条件：归属正确、标签正确、无多发、顺序合理、主观无明显拖延。CF 主图＋首尾徽章、VAL 叠层音、同帧多杀合并都不自动算重复。正常结算前的末杀应先播；若击杀本身发生在回合结束之后，另记时序。</li>
+<li>实战安拆用 CF 或战地提示；VAL、CSOL 不要求个人安拆图，三国杀看拆包。拆包和胜利可能紧邻，重点是各一次。炸弹倒计时或爆炸音独立。无法准确识别姓名回退阵营可接受，错写别人不可接受。</li>
+<li>异常记到本地秒，尽量同条件重试一次。例：<code>11:13:38 D2 / 5v5 / CF / 接管 / Galil 第五杀，画面一杀→胜，声音首杀，未重复。</code> GSI 录制不含画面和声音，可选录屏；不必分享原始私服日志或令牌。</li>
+</ul>
+</details><div class="tools"><label>本次环境、地图、风格、所改设置（多组时另填每项备注）<input id="session" data-save="session" placeholder="例：12 月 30 日 · de_dust2 · 5v5 · CF 原版 · SWAT"></label></div><p class="label">记录保存在当前浏览器本地，不上传。换浏览器、移动文件或使用隐私模式前请导出。筛选不影响导出内容。</p>
+</main>
+<nav><div><select id="scope" aria-label="范围"><option value="core">12 项优先</option><option value="*">完整 64 项</option><option value="P">P · 开局前</option><option value="C">C · Legacy</option><option value="D">D · Legacy</option><option value="B">B · CS2</option><option value="A">A · CS2</option><option value="E">E · 视角</option><option value="X">X · 跨模式</option><option value="S">S · 23 种风格</option></select><select id="filter" aria-label="状态筛选"><option value="*">全部状态</option><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><button id="export">导出记录 TXT</button><span id="hint"></span><span id="count" role="status"></span></div></nav>
+<main>
+<p id="none" hidden>本组没有符合条件的项目，请调整范围或状态。</p>
+<section><div class="group"><h2>P　开局前 · 预览与资源切换</h2><p>不进游戏，不开启 GSI 录制。Win + G → 展开小组件 → 测试项目 → 小喇叭“发送测试”。↻ 只循环当前预设，实战前务必关掉。预览姓名、武器、金额由预设提供。</p></div>
+<article class="row core" id="P1"><div><span class="mark">P1　优先</span> <h3>普通与特殊</h3></div>
+<div><small>操作</small><br>用 CF 内置原版图标和 SWAT 语音，依次发送普通 1 杀、刀杀、雷杀、1 杀穿墙、1 杀穿墙爆头。每次等上一条结束。</div>
+<div><small>通过标准</small><br>每次只响一次对应提示，图标区分刀、雷、穿墙和穿墙爆头。穿墙修饰原击杀，不额外播一次。不要要求单独的穿墙语音。</div>
+<div><select aria-label="P1 结果" data-save="P1"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="P1n" aria-label="P1 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row core" id="P2"><div><span class="mark">P2　优先</span> <h3>图层独立</h3></div>
+<div><small>操作</small><br>CF 高级设置开启“穿墙提示（全局）”和“附加穿墙标签”。切到 VAL、CSOL 各测一次：保留准星，关闭下方特效发穿墙爆头，再以 50% 和 100% 透明度重试。</div>
+<div><small>通过标准</small><br>下方关闭不留穿墙字样，准星按独立开关运行；打开后标记恢复，透明度随下方设置变化。切风格后上一标签不残留。</div>
+<div><select aria-label="P2 结果" data-save="P2"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="P2n" aria-label="P2 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row core" id="P3"><div><span class="mark">P3　优先</span> <h3>快速切换</h3></div>
+<div><small>操作</small><br>VAL 先选 RGX 炫彩非默认语音，记下图标和配对开关。VAL → CF → CSOL → VAL 连切三轮，在封面完成前切回，等加载完成发爆头，再关开组件。</div>
+<div><small>通过标准</small><br>最后的列表、声音、图标与保存值一致。不跳回第一个包。开启自动配对时按同系列配对，关闭时按各自独立设置。</div>
+<div><select aria-label="P3 结果" data-save="P3"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="P3n" aria-label="P3 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="P4"><div><span class="mark">P4</span> <h3>助攻替代</h3></div>
+<div><small>操作</small><br>用 CF 和 CSOL 分别发助攻，再发普通击杀。再去战地 5 或守望先锋发一次助攻。</div>
+<div><small>通过标准</small><br>有助攻素材的风格显示助攻，不算个人击杀，不发击杀现金；语音按各包和开关。预览通过不等于实战已识别助攻。</div>
+<div><select aria-label="P4 结果" data-save="P4"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="P4n" aria-label="P4 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="P5"><div><span class="mark">P5</span> <h3>旧图标与渲染器</h3></div>
+<div><small>操作</small><br>盖亚、RGX 各选一套旧资源，分别用旧版和新版渲染器预览 1 杀、爆头、5 杀；再选泡泡糖一套，最后切回常用包。</div>
+<div><small>通过标准</small><br>各有正常主徽章与连杀条，爆头后准星衔接顺畅，无空白和残帧。泡泡糖单独透明小环并非缺包。自动配对时保留所选同系列渲染版本。</div>
+<div><select aria-label="P5 结果" data-save="P5"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="P5n" aria-label="P5 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="P6"><div><span class="mark">P6</span> <h3>首杀与尾杀</h3></div>
+<div><small>操作</small><br>CSOL 用默认尾杀图标，分别发首杀、尾杀；再测 CF 的首尾徽章、C4 下包和拆包。</div>
+<div><small>通过标准</small><br>CSOL 尾杀预览模拟第五杀，小字 LAST KILL；首杀才是 FIRST KILL。CF 首尾徽章可独立显示，C4 两种图标有别。</div>
+<div><select aria-label="P6 结果" data-save="P6"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="P6n" aria-label="P6 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="P7"><div><span class="mark">P7</span> <h3>弹幕与循环</h3></div>
+<div><small>操作</small><br>在已配置事件池的 6657 弹幕中测击杀、助攻、安包、死亡，随后用 ↻ 循环普通击杀数次并停止。</div>
+<div><small>通过标准</small><br>弹幕内容与事件匹配，不把死亡播成自己的击杀。随机、冷却或未配置事件池不要求条条出现；停止后不再重复发送。</div>
+<div><select aria-label="P7 结果" data-save="P7"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="P7n" aria-label="P7 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+</section>
+<section><div class="group"><h2>C　Legacy · 本地纯 GSI</h2><p>退出 CS2；独立服先不要开，Legacy 客户端不装 Mod。进本地标准 5v5 爆破图。刚打过独立服时，确认桥日志不再增长且已过去 3 分钟以上，再进新回合。</p></div>
+<article class="row" id="C1"><div><span class="mark">C1</span> <h3>本人基线</h3></div>
+<div><small>操作</small><br>本人枪杀、真刀、HE 切刀各一次，尽量不在同一瞬间混杀。</div>
+<div><small>通过标准</small><br>枪、刀、雷对得上；穿透不属于纯 GSI 验收项。观察快速切枪时是否错认武器。</div>
+<div><select aria-label="C1 结果" data-save="C1"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="C1n" aria-label="C1 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="C2"><div><span class="mark">C2</span> <h3>火焰与死亡</h3></div>
+<div><small>操作</small><br>本人扔燃烧弹切刀，先活着烧死一人，再尝试阵亡后继续烧死人。保留当前视角。</div>
+<div><small>通过标准</small><br>若本人计数继续增加，仍判投掷物，分批到账不能第一批雷杀、第二批普通。未获得击杀不判失败。</div>
+<div><select aria-label="C2 结果" data-save="C2"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="C2n" aria-label="C2 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="C3"><div><span class="mark">C3</span> <h3>接管与现金</h3></div>
+<div><small>操作</small><br>5v5 非满钱，接管后先 AWP 再 HE 切刀，下一局单做刀杀收尾。记录击杀前后余额、计数和胜负。</div>
+<div><small>通过标准</small><br>留意最后一刀与回合奖励同帧时漏报。计数和净奖励都不足以确认时记“证据不足”；不能仅凭胜利猜补击杀。</div>
+<div><select aria-label="C3 结果" data-save="C3"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="C3n" aria-label="C3 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="C4"><div><span class="mark">C4</span> <h3>满钱拆包</h3></div>
+<div><small>操作</small><br>标准 5v5，尽可能以本人 CT 满 $16,000 分别有钳、无钳拆；可用预先约好的朋友配合下包。</div>
+<div><small>通过标准</small><br>记录分数、现金、身份和提示。个人证据充分时应且只应一次拆包；现金不变不能单独判定。无条件凑满钱就跳过。</div>
+<div><select aria-label="C4 结果" data-save="C4"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="C4n" aria-label="C4 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="C5"><div><span class="mark">C5</span> <h3>搭档对照</h3></div>
+<div><small>操作</small><br>有条件再开 2v2，非满钱接管投掷物双杀、安包，CT 拆包；再试满 $8,000。</div>
+<div><small>通过标准</small><br>记录 2v2 与 5v5 分开；不能套用 $16,000 上限。接管满钱无可靠计数时仅记录能力边界。</div>
+<div><select aria-label="C5 结果" data-save="C5"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="C5n" aria-label="C5 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+</section>
+<section><div class="group"><h2>D　Legacy · 独立服 + Mod + Bridge 0.6.0</h2><p>用纯净 Legacy 客户端连接自己的独立服。独立服控制台输入 sm plugins info killconfirm_bridge，确认 0.6.0、正在运行。先完成一次普通本人枪杀，确认桥日志有新记录。开“接管机器人效果”，只在能移动射击时才算接管。</p></div>
+<article class="row core" id="D1"><div><span class="mark">D1　优先</span> <h3>静默后首枪 ★</h3></div>
+<div><small>操作</small><br>先出一次可核对的击杀。保持同图同服和 GSI 连续，尽量让场上 35～50 秒无人击杀、安拆或接管，再用 AWP 隔薄板爆头。能做一枪双杀更好，做不到不必反复刷。</div>
+<div><small>通过标准</small><br>仅有同一受害者被服务器确认穿透且爆头时才应有穿墙爆头。相同 tick 合并双杀允许一次动画报两杀，不得补响第二次。没有穿透证据记“未命中条件”。对应 R14 11:11:38。</div>
+<div><select aria-label="D1 结果" data-save="D1"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="D1n" aria-label="D1 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row core" id="D2"><div><span class="mark">D2　优先</span> <h3>接管五杀 ★</h3></div>
+<div><small>操作</small><br>5v5，自己先阵亡且尽量保留五名敌人。接管同一个机器人，从零连续击杀五人，第五杀直接结束回合。用普通枪杀收尾，不切人、不再死；优先用 CF 循环窗口 ≥5 或死亡前持续累计。</div>
+<div><small>通过标准</small><br>接管瞬间无击杀；依次 1→2→3→4→5，再胜利。末杀不能变一杀、首杀或漏掉。尾杀语音可能盖过“五杀”，以连杀主图和日志一起判。下一局无重复。对应 R14 11:13:38。</div>
+<div><select aria-label="D2 结果" data-save="D2"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="D2n" aria-label="D2 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row core" id="D3"><div><span class="mark">D3　优先</span> <h3>投掷物与真刀</h3></div>
+<div><small>操作</small><br>接管后火焰切刀不挥 → HE 切枪不开枪 → 最后真刀。条件允许顺便做一组 HE 同时炸死多人。</div>
+<div><small>通过标准</small><br>前两次按投掷物，真刀按刀；同帧可合并，累计杀敌数正确。GSI、桥接两路不重复。优先级按下面的 CF 预设。</div>
+<div><select aria-label="D3 结果" data-save="D3"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="D3n" aria-label="D3 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row core" id="D4"><div><span class="mark">D4　优先</span> <h3>安包与拆包</h3></div>
+<div><small>操作</small><br>一回合以 T 接管，按住安包中断一次再完成；另一次以 CT 接管，有钳或无钳完整拆包。可让朋友配合，或安好后切 CT 并接管，标清是换边样本。</div>
+<div><small>通过标准</small><br>取消无个人提示，完成各一次，提示紧跟成功；记录与胜利的相对顺序，不把倒计时、炸弹爆炸、回合胜利当个人安拆。</div>
+<div><select aria-label="D4 结果" data-save="D4"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="D4n" aria-label="D4 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="D5"><div><span class="mark">D5</span> <h3>首枪加强</h3></div>
+<div><small>操作</small><br>复现原序列：观战有击杀的玩家，切回本人，中间空一轮不杀，仍在同一地图，桥上次有效配对少于 120 秒，再做 D1。</div>
+<div><small>通过标准</small><br>首枪不借上一个人的武器和标签，未穿墙不可补穿墙。GSI 若断流超过 20 秒或桥已长时间失活，另记为重新建立基线。</div>
+<div><select aria-label="D5 结果" data-save="D5"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="D5n" aria-label="D5 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="D6"><div><span class="mark">D6</span> <h3>复合与反例</h3></div>
+<div><small>操作</small><br>接管后分别打普通爆头、穿墙非爆头、穿墙爆头、只穿烟。可用步枪单发间隔 1～2 秒。</div>
+<div><small>通过标准</small><br>每次一份反馈；穿烟不是穿墙。只有穿透和爆头落在同一人身上才组合。不同受害者不能拼成复合标记。</div>
+<div><select aria-label="D6 结果" data-save="D6"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="D6n" aria-label="D6 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="D7"><div><span class="mark">D7</span> <h3>接管阵亡后</h3></div>
+<div><small>操作</small><br>投 HE 或燃烧弹后阵亡，先不手动切视角，观察最后一杀与胜利；另做一次没炸死人的对照。</div>
+<div><small>通过标准</small><br>保持可归属视角时相信真实击杀，死后仍按雷杀；无击杀不播。自动换观战对象后才到账的迟发雷杀单独记录，按此前约定不作为本轮阻塞项。</div>
+<div><select aria-label="D7 结果" data-save="D7"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="D7n" aria-label="D7 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="D8"><div><span class="mark">D8</span> <h3>非本人操作</h3></div>
+<div><small>操作</small><br>同队另一人安包、拆包或杀敌，自己保持活着且不在观战。</div>
+<div><small>通过标准</small><br>没有自己的安拆或击杀提示。团队胜负、全局炸弹音仍可出现。</div>
+<div><select aria-label="D8 结果" data-save="D8"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="D8n" aria-label="D8 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+</section>
+<section><div class="group"><h2>B　CS2 · 纯 GSI</h2><p>完全重开 CS2，本地新建练习，不执行日志脚本，确认 killconfirm_logs 没有新增内容；仅在自己练习服必要时执行 log off。正常联机只用客户端 GSI，不执行服务器命令、不刻意送死。与 A 同图同风格，联机结果单列。</p></div>
+<article class="row core" id="B1"><div><span class="mark">B1　优先</span> <h3>投掷后切换</h3></div>
+<div><small>操作</small><br>用工坊无限投掷物或普通练习：HE → 立刻切刀不挥；下一次火焰 → 切手枪不开火。再扔一颗不命中的雷后真刀或真枪击杀。</div>
+<div><small>通过标准</small><br>前两次应尽量保留雷杀身份，后两种不被雷抢走。纯 GSI 没有逐人死因，对照右上角和切换时间。不要测穿墙标签。</div>
+<div><select aria-label="B1 结果" data-save="B1"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="B1n" aria-label="B1 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="B2"><div><span class="mark">B2</span> <h3>混合与阵亡</h3></div>
+<div><small>操作</small><br>火焰仍在燃烧时挥刀，记下每人实际死因；另一次投 HE 后阵亡，保持视角等 2～4 秒。</div>
+<div><small>通过标准</small><br>真刀与火杀分开记录。计数增长时注意阵亡后第 2 人是否退成普通杀。没有本人增量时记证据不足，不能仅凭死亡补杀。</div>
+<div><select aria-label="B2 结果" data-save="B2"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="B2n" aria-label="B2 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="B3"><div><span class="mark">B3</span> <h3>本人 C4</h3></div>
+<div><small>操作</small><br>T 持包中途取消再安好；CT 本人拆包各测一次有钳和无钳，能满钱则加测。</div>
+<div><small>通过标准</small><br>不提前报取消，完成后一次个人提示。满钱不代表没拆，记本人分数和游戏结算时刻。连同 A4 比较是否明显晚出。</div>
+<div><select aria-label="B3 结果" data-save="B3"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="B3n" aria-label="B3 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="B4"><div><span class="mark">B4</span> <h3>接管探测</h3></div>
+<div><small>操作</small><br>能接管时各做一次枪杀和安拆，记清角色是本人还是接管。机会难得时优先测 A。</div>
+<div><small>通过标准</small><br>纯 GSI 有时不增加个人计数或不给操作人。无证据不补发不是重复或误判；实际漏提示仍记下，和 A 分栏。</div>
+<div><select aria-label="B4 结果" data-save="B4"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="B4n" aria-label="B4 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="B5"><div><span class="mark">B5</span> <h3>真实联机 · 可选</h3></div>
+<div><small>操作</small><br>在允许使用小组件的正常对局中自然记录一组枪杀、一次胜负和一次切武器；不要求遇到特定情形。</div>
+<div><small>通过标准</small><br>仅核对当局可见提示、延迟和接口。离线通过不能证明第三方平台的显示、许可或兼容情况。</div>
+<div><select aria-label="B5 结果" data-save="B5"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="B5n" aria-label="B5 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+</section>
+<section><div class="group"><h2>A　CS2 · 本地服日志辅助</h2><p>仅在自己的本地练习或本地主持的工坊进入地图后，控制台执行 exec killconfirm_local_server。看到 Server logging data to file killconfirm_logs/... 且新文件有增长，才算日志辅助。重建本地服后重新确认。</p></div>
+<article class="row core" id="A1"><div><span class="mark">A1　优先</span> <h3>普通与复合</h3></div>
+<div><small>操作</small><br>CF 依次做普通枪杀、爆头、薄板穿墙单杀或穿墙爆头、只穿烟。可选用沙鹰或 AWP，尽量单发。</div>
+<div><small>通过标准</small><br>服务器有 penetrated 才验穿墙。穿烟、无镜、普通爆头不能凭空穿墙。CS2 同帧多杀不强行推断同一受害者。</div>
+<div><select aria-label="A1 结果" data-save="A1"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="A1n" aria-label="A1 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row core" id="A2"><div><span class="mark">A2　优先</span> <h3>接管三连</h3></div>
+<div><small>操作</small><br>本人阵亡后确认已能控制机器人，依次枪杀、真刀、HE 切刀，尽量在同一轮完成。</div>
+<div><small>通过标准</small><br>接管不补播，击杀响应及时且不重复，与 B4 对照。记音画是否同时到达，不能把观战当接管。</div>
+<div><select aria-label="A2 结果" data-save="A2"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="A2n" aria-label="A2 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row core" id="A3"><div><span class="mark">A3　优先</span> <h3>死后雷杀</h3></div>
+<div><small>操作</small><br>本人和接管各试一次：投 HE 或火焰后阵亡，保持视角，最好等到多人或最后一人被炸死。</div>
+<div><small>通过标准</small><br>服务器确认为你或所控机器人造成的击杀；先雷杀/尾杀再结算，死后延迟到达的击杀仍需单独看日志时序。未杀人不出击杀。</div>
+<div><select aria-label="A3 结果" data-save="A3"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="A3n" aria-label="A3 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="A4"><div><span class="mark">A4</span> <h3>C4 交叉对照</h3></div>
+<div><small>操作</small><br>本人或接管后完整安包和拆包，能换边时再做一次换边后的安拆。先取消，再完整做。</div>
+<div><small>通过标准</small><br>与 B3 对照，核对个人事件和声音。回合提示、倒计时声音不应覆盖个人事件，不要求拆包和胜利毫秒级先后。</div>
+<div><select aria-label="A4 结果" data-save="A4"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="A4n" aria-label="A4 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="A5"><div><span class="mark">A5</span> <h3>快切与末杀</h3></div>
+<div><small>操作</small><br>战地 1 用 AK 开枪后立刻切刀；下一轮用战地 5 或 VAL 做第五杀收尾；再切 COD 2022 快速连续杀敌。</div>
+<div><small>通过标准</small><br>武器应是造成击杀的一把，姓名为被击杀者；战地 5 先击杀再胜利，VAL 不重置成一杀；COD 横幅及时，不能在停手后长时间补播。</div>
+<div><select aria-label="A5 结果" data-save="A5"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="A5n" aria-label="A5 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+</section>
+<section><div class="group"><h2>E　视角 · 观战、接管、回放</h2><p>这是叠加在 A～D 的视角验证。分别记录游戏、接口、视角和开关。已在 A2、D2 完成的接管，无需重来。没现成录像就先标未测，服务端 JSONL 回放不能代替游戏内 Demo。</p></div>
+<article class="row core" id="E1"><div><span class="mark">E1　优先</span> <h3>切换视角</h3></div>
+<div><small>操作</small><br>观战已有击杀的甲→已有击杀的乙→甲，固定第一视角等目标产生新杀；有助攻时顺便记录。</div>
+<div><small>通过标准</small><br>切换时不补往绩，只有当前主视角新增事件提示，不把甲的击杀或助攻算给乙。</div>
+<div><select aria-label="E1 结果" data-save="E1"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="E1n" aria-label="E1 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="E2"><div><span class="mark">E2</span> <h3>重同步设置</h3></div>
+<div><small>操作</small><br>保持同一玩家连杀，打开关闭小组件控制面板，保持观战选项原值；下一杀后再换目标。</div>
+<div><small>通过标准</small><br>面板开关不重播或重置连杀。既有击杀、助攻和安拆包不因相同设置同步重复或漏报。</div>
+<div><select aria-label="E2 结果" data-save="E2"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="E2n" aria-label="E2 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="E3"><div><span class="mark">E3</span> <h3>独立开关</h3></div>
+<div><small>操作</small><br>依次关闭观战队友、回放视角、接管机器人开关，各在对应视角等一次新击杀，再恢复并观察下一次。</div>
+<div><small>通过标准</small><br>关闭的通道静默，其他开关和本人不被牵连；重开不补播关闭期间的历史事件。能辨识视角才验该项。</div>
+<div><select aria-label="E3 结果" data-save="E3"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="E3n" aria-label="E3 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="E4"><div><span class="mark">E4</span> <h3>Demo 第一视角</h3></div>
+<div><small>操作</small><br>用已有回放正常速度播放一段已知击杀。切换目标、暂停恢复、拖到别的回合，再看后续新杀。</div>
+<div><small>通过标准</small><br>同一段连续播放不重播；切人和跳转不爆发历史击杀。主动回退并重播片段可以再次触发。没有服务器证据不要求穿墙。</div>
+<div><select aria-label="E4 结果" data-save="E4"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="E4n" aria-label="E4 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="E5"><div><span class="mark">E5</span> <h3>观战目标事件</h3></div>
+<div><small>操作</small><br>能安排队友时做一次第一视角安包、拆包或助攻；否则只测试切人，C4 用 P6、D4、A4 替代视觉检查。</div>
+<div><small>通过标准</small><br>只给当前视角且有归属证据的玩家提示；没有机会就记未测，不用等机器人下包。</div>
+<div><select aria-label="E5 结果" data-save="E5"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="E5n" aria-label="E5 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+</section>
+<section><div class="group"><h2>X　跨模式 · 经济、设置与稳定性</h2><p>建议用战地 5 或三角洲看文字。选择正常经济的默认规则房，记下原设置，不修改服务器经济。下列是本项目 rules 的回归口径，并非第三方服务器保证。</p></div>
+<article class="row" id="X1"><div><span class="mark">X1</span> <h3>两代击杀奖励</h3></div>
+<div><small>操作</small><br>用 rules 在 5v5 非满钱、非尾杀时各测 CZ75、XM1014 或 Zeus，一次只测一把。能蹭到助攻再记一次。</div>
+<div><small>通过标准</small><br>按 CS2／Legacy 顺序：CZ $300／100，XM $600／900，Zeus $100／0；刀 $1500，AWP $100，手雷 $300，助攻 $0。无额外武器奖金时勿强求显示 $0。</div>
+<div><select aria-label="X1 结果" data-save="X1"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="X1n" aria-label="X1 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="X2"><div><span class="mark">X2</span> <h3>结算与 C4</h3></div>
+<div><small>操作</small><br>5v5 比较歼灭胜、拆包胜、T 已安包后被拆。另看一次 T 未下包超时存活、连败和换边。</div>
+<div><small>通过标准</small><br>基础 $3250／拆爆 $3500，搭档 $2750／3000。个人安拆各 $300。T 被拆团队追加 CS2 $600、Legacy $800。CS2 CT 结算另计每名被消灭的 T $50。超时存活 T 无失败奖励；换边不沿用此前连败。</div>
+<div><select aria-label="X2 结果" data-save="X2"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="X2n" aria-label="X2 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="X3"><div><span class="mark">X3</span> <h3>实际差值与无经济</h3></div>
+<div><small>操作</small><br>换 delta，记录一次正常现金变化和一次近上限结算；再用三角洲进死亡竞赛或无经济的回防模式。</div>
+<div><small>通过标准</small><br>delta 仅接受合理变化，截断或缺失时可能回退规则。无经济模式不应显示虚构现金，若有结算写回合胜负，不写胜负奖励。死亡竞赛按该模式连杀规则，重生不补旧杀。</div>
+<div><select aria-label="X3 结果" data-save="X3"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="X3n" aria-label="X3 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="X4"><div><span class="mark">X4</span> <h3>其他模式</h3></div>
+<div><small>操作</small><br>条件允许分别用休闲、搭档、回防、人质图试一轮。人质图用战地系列或三角洲，先接触再救出。</div>
+<div><small>通过标准</small><br>按实际上传的模式和事件核验；搭档不是 5v5，休闲有不同金额。人质接触和救出分开，不应错当击杀或 C4。</div>
+<div><select aria-label="X4 结果" data-save="X4"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="X4n" aria-label="X4 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="X5"><div><span class="mark">X5</span> <h3>Game Bar 与性能</h3></div>
+<div><small>操作</small><br>固定后关闭面板，连续玩 10～15 分钟；中间切桌面、重新打开 Win + G、换图或关闭再打开组件各一次。</div>
+<div><small>通过标准</small><br>重新进图能恢复接收，不重播历史。注意画面卡顿、音效断续、控制台报错、服务断开和横幅积压；记录是否只在首次加载发生。</div>
+<div><select aria-label="X5 结果" data-save="X5"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="X5n" aria-label="X5 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="X6"><div><span class="mark">X6</span> <h3>设置保存</h3></div>
+<div><small>操作</small><br>记好位置、比例、音量和输出设备；微调一个风格，在另一个风格确认独立性。重新打开检查后恢复原值。</div>
+<div><small>通过标准</small><br>资源包和各风格独立保存的设置不串用；全局音频设备等共享项按全局生效。大屏缩放后不裁切。恢复所有临时开关。</div>
+<div><select aria-label="X6 结果" data-save="X6"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="X6n" aria-label="X6 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+</section>
+<section><div class="group"><h2>S　23 种风格 · 手动抽查</h2><p>通过一次“测试项目”确认真实画面与扬声器即可，不用 23 × 5 全重做。有异常再进 A 或 D 对照。以下为风格级检查，不承诺每种资源包都内置独立语音、图标或穿墙标记。</p></div>
+<article class="row" id="S01"><div><span class="mark">S01</span> <h3>穿越火线 CF</h3></div>
+<div><small>操作</small><br>原版图标，雷、刀、穿墙爆头、C4 下包/拆包、首尾徽章各一次。</div>
+<div><small>通过标准</small><br>主图和徽章可同时出现。穿墙优先打开才适合检查多杀穿墙。助攻徽章可静音。</div>
+<div><select aria-label="S01 结果" data-save="S01"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="S01n" aria-label="S01 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="S02"><div><span class="mark">S02</span> <h3>无畏契约 VAL</h3></div>
+<div><small>操作</small><br>预览爆头→5 杀；做 P2、P3、P5。</div>
+<div><small>通过标准</small><br>圆环、徽章与配色正确，准星延续。连杀音叠爆头音不是两次击杀，刀、雷可用普通图。</div>
+<div><select aria-label="S02 结果" data-save="S02"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="S02n" aria-label="S02 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="S03"><div><span class="mark">S03</span> <h3>CSOL</h3></div>
+<div><small>操作</small><br>首杀、尾杀、刀、雷、助攻，检查下方开关。</div>
+<div><small>通过标准</small><br>默认末杀为 LAST KILL；实战按真实连杀，尾杀预览按 5 杀。首尾小字优先，非首尾再验刀雷。</div>
+<div><select aria-label="S03 结果" data-save="S03"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="S03n" aria-label="S03 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="S04"><div><span class="mark">S04</span> <h3>守望先锋</h3></div>
+<div><small>操作</small><br>击杀后助攻。</div>
+<div><small>通过标准</small><br>下方目标卡对应，助攻不误亮击杀准星。实战显示受害者或阵营。</div>
+<div><select aria-label="S04 结果" data-save="S04"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="S04n" aria-label="S04 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="S05"><div><span class="mark">S05</span> <h3>使命召唤 MW 2019</h3></div>
+<div><small>操作</small><br>枪杀、助攻、C4、胜负。</div>
+<div><small>通过标准</small><br>枪杀分层；助攻、目标事件主要看准星区，不升连杀。</div>
+<div><select aria-label="S05 结果" data-save="S05"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="S05n" aria-label="S05 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="S06"><div><span class="mark">S06</span> <h3>Apex</h3></div>
+<div><small>操作</small><br>爆头与助攻交替。</div>
+<div><small>通过标准</small><br>下方目标卡区分击杀和助攻，准星不把助攻当杀。</div>
+<div><select aria-label="S06 结果" data-save="S06"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="S06n" aria-label="S06 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="S07"><div><span class="mark">S07</span> <h3>战地 1</h3></div>
+<div><small>操作</small><br>实战枪杀后立刻切刀，助攻、C4。</div>
+<div><small>通过标准</small><br>受害者、致死武器和文字卡不串，助攻不当击杀。</div>
+<div><select aria-label="S07 结果" data-save="S07"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="S07n" aria-label="S07 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="S08"><div><span class="mark">S08</span> <h3>战地 5</h3></div>
+<div><small>操作</small><br>普通杀、第五杀后立刻胜利。</div>
+<div><small>通过标准</small><br>滚动提示先击杀再胜利，回合奖励不覆盖击杀。</div>
+<div><select aria-label="S08 结果" data-save="S08"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="S08n" aria-label="S08 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="S09"><div><span class="mark">S09</span> <h3>战地 4</h3></div>
+<div><small>操作</small><br>枪杀、助攻、拆包。</div>
+<div><small>通过标准</small><br>核对 HUD 文字与结算，不要求独立图标包。</div>
+<div><select aria-label="S09 结果" data-save="S09"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="S09n" aria-label="S09 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="S10"><div><span class="mark">S10</span> <h3>战地 2042</h3></div>
+<div><small>操作</small><br>雷杀、爆头、安拆。</div>
+<div><small>通过标准</small><br>击杀反馈、目标与奖励行对应，目标事件不加一杀。</div>
+<div><select aria-label="S10 结果" data-save="S10"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="S10n" aria-label="S10 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="S11"><div><span class="mark">S11</span> <h3>战地 6</h3></div>
+<div><small>操作</small><br>枪杀、助攻、胜负。</div>
+<div><small>通过标准</small><br>目标与武器不互换，回合奖励不是新击杀。</div>
+<div><select aria-label="S11 结果" data-save="S11"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="S11n" aria-label="S11 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="S12"><div><span class="mark">S12</span> <h3>绝地求生 PUBG</h3></div>
+<div><small>操作</small><br>快速连杀后结算。</div>
+<div><small>通过标准</small><br>滚动图标与名字对应。原版默认无击杀音效，不当漏播。</div>
+<div><select aria-label="S12 结果" data-save="S12"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="S12n" aria-label="S12 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="S13"><div><span class="mark">S13</span> <h3>三角洲行动</h3></div>
+<div><small>操作</small><br>有经济和无经济各一局，穿墙、胜负。</div>
+<div><small>通过标准</small><br>有经济才显示奖励金额；无经济不写奖励。穿墙看专用标记。</div>
+<div><select aria-label="S13 结果" data-save="S13"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="S13n" aria-label="S13 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="S14"><div><span class="mark">S14</span> <h3>豆包</h3></div>
+<div><small>操作</small><br>普通杀、连杀、达到自设阈值。</div>
+<div><small>通过标准</small><br>核对本包动画与语音触发条件，不要求特殊刀雷图。</div>
+<div><select aria-label="S14 结果" data-save="S14"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="S14n" aria-label="S14 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="S15"><div><span class="mark">S15</span> <h3>大狗叫</h3></div>
+<div><small>操作</small><br>普通、爆头、快速连杀，换已安装的声音包。</div>
+<div><small>通过标准</small><br>核对语音优先级、音量和速度，不串回前一个包。</div>
+<div><select aria-label="S15 结果" data-save="S15"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="S15n" aria-label="S15 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="S16"><div><span class="mark">S16</span> <h3>自定义模块</h3></div>
+<div><small>操作</small><br>内置默认 1～5 杀，已有自定义包再切回。</div>
+<div><small>通过标准</small><br>内置动画与音效均有；自定义包按已有槽位，检查裁切、帧率、停留。无需重新导入或删除包。</div>
+<div><select aria-label="S16 结果" data-save="S16"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="S16n" aria-label="S16 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="S17"><div><span class="mark">S17</span> <h3>卡拉彼丘</h3></div>
+<div><small>操作</small><br>1～5、6 杀与爆头。</div>
+<div><small>通过标准</small><br>主动画与准星各自独立，超过 5 杀不空白，不用 C4 判断。</div>
+<div><select aria-label="S17 结果" data-save="S17"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="S17n" aria-label="S17 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="S18"><div><span class="mark">S18</span> <h3>三国杀</h3></div>
+<div><small>操作</small><br>普通首杀、非首尾刀雷、爆头后约 1.5 秒再杀、拆包。</div>
+<div><small>通过标准</small><br>首破、特殊提示与设置一致；新动画及时接上。拆包看独立提示，不要求安包图。</div>
+<div><select aria-label="S18 结果" data-save="S18"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="S18n" aria-label="S18 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="S19"><div><span class="mark">S19</span> <h3>泰坦陨落 2</h3></div>
+<div><small>操作</small><br>枪杀、穿墙、助攻和回合结束。</div>
+<div><small>通过标准</small><br>上方堆叠、下方横幅和准星按开关显示，名字不串。</div>
+<div><select aria-label="S19 结果" data-save="S19"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="S19n" aria-label="S19 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="S20"><div><span class="mark">S20</span> <h3>战争雷霆</h3></div>
+<div><small>操作</small><br>爆头、普通、胜负。</div>
+<div><small>通过标准</small><br>检查信息层、目标名、连杀与结算是否匹配，各层可分别关闭。</div>
+<div><select aria-label="S20 结果" data-save="S20"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="S20n" aria-label="S20 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="S21"><div><span class="mark">S21</span> <h3>荒野大镖客 2</h3></div>
+<div><small>操作</small><br>刀杀、枪杀、胜负。</div>
+<div><small>通过标准</small><br>检查荣誉条和提示，不能把回合结果计成一杀。</div>
+<div><select aria-label="S21 结果" data-save="S21"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="S21n" aria-label="S21 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="S22"><div><span class="mark">S22</span> <h3>使命召唤 COD 2022</h3></div>
+<div><small>操作</small><br>快速三杀再打尾杀。</div>
+<div><small>通过标准</small><br>上方横幅及时更新，末杀保留，下方标签与准星区奖励不遮挡。</div>
+<div><select aria-label="S22 结果" data-save="S22"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="S22n" aria-label="S22 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+<article class="row" id="S23"><div><span class="mark">S23</span> <h3>英雄联盟风格</h3></div>
+<div><small>操作</small><br>在 CS 事件下测连杀、助攻、回合结算。</div>
+<div><small>通过标准</small><br>上方横幅、下方播报和准星按配置工作。这里只测 CS 驱动的风格，不代表另一个游戏的数据源。</div>
+<div><select aria-label="S23 结果" data-save="S23"><option>未测</option><option>通过</option><option>异常</option><option>待确认</option><option>未命中条件</option><option>证据不足</option><option>不适用</option></select><textarea data-save="S23n" aria-label="S23 备注" rows="2" placeholder="时间 · 实际图像 / 声音"></textarea></div></article>
+</section><footer>结束：关掉 ↻ 与录制，恢复临时更改的开关、配对、音量和位置。若要关日志，只在自己开启的 CS2 本地练习服执行 log off。<br><a href="OFFLINE_REGRESSION.zh-CN.md">离线验证说明</a>　<a href="CS2_AND_LEGACY_MIGRATION.zh-CN.md">游戏与接口</a></footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const key = 'killconfirm.playtest.R15.1';
+const rows = [...document.querySelectorAll('.row')];
+const fields = [...document.querySelectorAll('[data-save]')];
+function restore() {
+  try {
+    const old = JSON.parse(localStorage.getItem(key) || '{}');
+    for(const f of fields) if(typeof old[f.dataset.save] === 'string') f.value = old[f.dataset.save];
+  } catch { $('hint').textContent = '仅当前页有效，请及时导出'; }
+}
+function refresh() {
+  const scope = $('scope').value, result = $('filter').value;
+  let shown=0, done=0, passed=0, bad=0;
+  for(const row of rows) {
+    const v = row.querySelector('select').value;
+    row.dataset.result = v;
+    if(v !== '未测') done++;
+    if(v === '通过') passed++;
+    if(v === '异常') bad++;
+    const match = scope === '*' || (scope === 'core' && row.classList.contains('core')) || row.id.startsWith(scope);
+    row.hidden = !match || (result !== '*' && result !== v);
+    if(!row.hidden) shown++;
+  }
+  for(const group of document.querySelectorAll('section'))
+    group.hidden = !group.querySelector('.row:not([hidden])');
+  $('none').hidden = shown !== 0;
+  $('count').textContent = '显示 '+shown+' · 已记录 '+done+'/'+rows.length+' · 通过 '+passed+' · 异常 '+bad;
+}
+function save() {
+  try {
+    localStorage.setItem(key, JSON.stringify(Object.fromEntries(fields.map(f => [f.dataset.save, f.value]))));
+    $('hint').textContent='本浏览器已保存';
+  } catch { $('hint').textContent='无法持久保存，请导出'; }
+}
+function exportLog() {
+  const lines = ['Kill Confirm Overlay · R15 实战记录', new Date().toLocaleString(), '环境：'+$('session').value, ''];
+  for(const r of rows) lines.push([r.id,r.querySelector('h3').textContent,r.querySelector('select').value,r.querySelector('textarea').value].join('  '));
+  const url=URL.createObjectURL(new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/plain;charset=utf-8'}));
+  const a=document.createElement('a');
+  a.href=url; a.download='R15-playtest-'+Date.now()+'.txt'; a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),3000);
+}
+restore();
+for(const f of fields) f.addEventListener('input',()=>{save();if(f.tagName==='SELECT')refresh();});
+$('scope').onchange=refresh;
+$('filter').onchange=refresh;
+$('export').onclick=exportLog;
+refresh();
+</script>
+</body></html>

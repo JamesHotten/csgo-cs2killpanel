@@ -16,6 +16,39 @@ namespace KillConfirmGameBar.Controls
 {
     public sealed partial class KillConfirmAnimation
     {
+        // Match the preload request set: when badges are disabled the unbadged
+        // asset is already the complete animation, including for rapid gun kills.
+        private static string ResolveCodeBadge(string action, string weaponBadgeKey)
+        {
+            return _weaponBadgeMode > 0 && SupportsWeaponBadgeOverlay() && SupportsWeaponBadgeForAsset(action)
+                ? NormalizeWeaponBadgeKey(weaponBadgeKey) : string.Empty;
+        }
+
+        internal void PlayCrossfireWallshot(string action, string weaponBadgeKey, string fallback, KillEvent source)
+        {
+            string badge = ResolveCodeBadge(action, weaponBadgeKey);
+            CodeKillCache.TryGetValue(GetCodeKillCacheKey(action, badge), out Code2KillAsset cached);
+            PlayInternal(progress => LoadWallshotOrFallbackAsync(action, weaponBadgeKey, fallback, progress), false,
+                cached == null ? null : CreateCodeKillAnimationAsset(cached), source);
+        }
+
+        private async Task<AnimationAsset> LoadWallshotOrFallbackAsync(
+            string action, string weaponBadgeKey, string fallback, IProgress<int> progress)
+        {
+            int generation = _resourceGeneration;
+            string signature = GetCodeKillCacheKey("", "");
+            try
+            {
+                return await LoadCodeKillAssetAsync(action, weaponBadgeKey, progress);
+            }
+            catch (Exception ex) when (!(ex is OperationCanceledException) && generation == _resourceGeneration
+                && signature == GetCodeKillCacheKey("", ""))
+            {
+                // Keep the original streak, headshot and weapon overlay, not a generic single kill.
+                return await LoadCodeKillAssetAsync(fallback, weaponBadgeKey, progress);
+            }
+        }
+
         private async Task<AnimationAsset> LoadCodeKillAssetAsync(string assetName, string weaponBadgeKey, IProgress<int> progress = null)
         {
             string normalizedAssetName = assetName.Trim().ToLowerInvariant();
@@ -30,9 +63,7 @@ namespace KillConfirmGameBar.Controls
                 throw new FileNotFoundException("Unsupported code kill asset: " + assetName);
             }
 
-            string normalizedWeaponBadgeKey = SupportsWeaponBadgeForAsset(normalizedAssetName)
-                ? NormalizeWeaponBadgeKey(weaponBadgeKey)
-                : string.Empty;
+            string normalizedWeaponBadgeKey = ResolveCodeBadge(normalizedAssetName, weaponBadgeKey);
             int generation = _resourceGeneration;
             string cacheKey = GetCodeKillCacheKey(normalizedAssetName, normalizedWeaponBadgeKey);
             if (!CodeKillCache.TryGetValue(cacheKey, out Code2KillAsset asset))

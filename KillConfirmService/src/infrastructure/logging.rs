@@ -87,6 +87,7 @@ pub(crate) fn open_runtime_log_folder() {
 }
 
 fn append_trace_log(file_name: &str, message: &str) {
+    if cfg!(test) { return; }
     let log_path = local_state_dir().join(file_name);
 
     if let Some(parent) = log_path.parent() {

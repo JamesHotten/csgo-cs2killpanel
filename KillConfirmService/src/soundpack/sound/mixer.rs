@@ -31,16 +31,20 @@ async fn add_file_to_sink(
 // Creates one sink per layer in the new kill event. Separate sinks preserve
 // simultaneous main/overlay playback, while tracking them as one group lets
 // the next kill interrupt the complete previous event in one operation.
+// Report only sinks that still had queued sources when stop was requested.
+// A finished group can remain tracked until the next event.
 fn install_kill_sink_group(
     active_sinks: &std::sync::Mutex<Vec<Arc<Sink>>>,
     mixer: &mixer::Mixer,
     sink_count: usize,
-) -> Result<Vec<Arc<Sink>>> {
+) -> Result<(Vec<Arc<Sink>>, bool)> {
     let sinks = (0..sink_count)
         .map(|_| Arc::new(Sink::connect_new(mixer)))
         .collect::<Vec<_>>();
+    let mut stopped_queued = false;
     if let Ok(mut active) = active_sinks.lock() {
         for previous in active.drain(..) {
+            stopped_queued |= !previous.empty();
             previous.stop();
         }
         active.extend(sinks.iter().cloned());
@@ -53,5 +57,5 @@ fn install_kill_sink_group(
         }
         anyhow::bail!("kill_audio_sinks mutex poisoned");
     }
-    Ok(sinks)
+    Ok((sinks, stopped_queued))
 }

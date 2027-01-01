@@ -23,7 +23,7 @@ const SOUND_PACK_OPTIONS: &[SoundPackOption] = &[
     SoundPackOption { preset: "warthunder_voice_en", display_name: "warthunder_voice_en" },
     SoundPackOption {
         preset: "custommodule",
-        display_name: "Custom Module (silent)",
+        display_name: "Custom Module (default audio)",
     },
     SoundPackOption {
         preset: "crossfire_swat_gr",

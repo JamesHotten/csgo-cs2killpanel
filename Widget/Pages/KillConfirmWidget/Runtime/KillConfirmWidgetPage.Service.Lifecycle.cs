@@ -297,16 +297,17 @@ namespace KillConfirmGameBar
                 : (double?)null;
         }
 
-        internal async Task ShutdownCompanionAsync()
+        private Task _shutdownTask;
+
+        internal Task ShutdownCompanionAsync()
         {
-            if (_shutdownRequested)
-            {
-                return;
-            }
+            if (_shutdownTask != null) return _shutdownTask;
 
             _shutdownRequested = true;
             StopKillEventClient();
-            await RequestServiceShutdownAsync();
+            // The XAML dispatcher can already be shutting down. The lease
+            // request only needs the process ID and the loopback endpoint.
+            return _shutdownTask = Task.Run(RequestServiceShutdownAsync);
         }
 
         private async void OnServiceConnectionFailure(object sender, ServiceConnectionFailureEventArgs failure)
@@ -390,11 +391,9 @@ namespace KillConfirmGameBar
 
         private void OnEventsDropped(object sender, EventsDroppedEventArgs e)
         {
-            _ = Dispatcher.RunAsync(
-                Windows.UI.Core.CoreDispatcherPriority.Normal,
-                () => ShowTransientStatusHint(
-                    LocalizationManager.Text("EventsDroppedHint"),
-                    Windows.UI.Color.FromArgb(255, 180, 90, 0)));
+            if (!_isPageActive || _shutdownRequested || !ReferenceEquals(sender, _eventClient)) return;
+            ShowTransientStatusHint(LocalizationManager.Text("EventsDroppedHint"),
+                Windows.UI.Color.FromArgb(255, 180, 90, 0));
         }
 
         private void StopKillEventClient()
@@ -404,16 +403,19 @@ namespace KillConfirmGameBar
                 return;
             }
 
-            _eventClient.KillReceived -= OnKillReceived;
-            _eventClient.ConnectionStateChanged -= OnConnectionStateChanged;
-            _eventClient.ConnectionFailure -= OnServiceConnectionFailure;
-            _eventClient.EventsDropped -= OnEventsDropped;
-            _eventClient.Dispose();
+            var client = _eventClient;
             _eventClient = null;
+            System.Threading.Interlocked.CompareExchange(ref _activeWidgetClient, null, client);
+            client.KillReceived -= OnKillReceived;
+            client.ConnectionStateChanged -= OnConnectionStateChanged;
+            client.ConnectionFailure -= OnServiceConnectionFailure;
+            client.EventsDropped -= OnEventsDropped;
+            client.Dispose();
         }
 
         internal static async Task RequestServiceShutdownAsync()
         {
+            if (HasWidgetClient) return;
             try
             {
                 // Normal UI shutdown releases only this process's lease. The

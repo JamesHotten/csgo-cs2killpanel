@@ -97,9 +97,12 @@ namespace KillConfirmGameBar.Controls
         private bool _isBattlefieldTextOverlayActive;
         private double _battlefieldPrimaryStartTimeMs;
 
+        private readonly WidgetSurface SpriteCanvas;
+
         public KillConfirmAnimation()
         {
             InitializeComponent();
+            SpriteCanvas = new WidgetSurface(SpriteHost, OnSpriteCanvasDraw);
 
             _timer = new DispatcherTimer();
             _timer.Tick += OnTick;
@@ -185,7 +188,7 @@ namespace KillConfirmGameBar.Controls
             PlayCodeKill("multi2");
         }
 
-        public void PlayCodeKill(string assetName, string weaponBadgeKey = null)
+        public void PlayCodeKill(string assetName, string weaponBadgeKey = null, KillEvent source = null)
         {
             if (string.IsNullOrWhiteSpace(assetName))
             {
@@ -194,10 +197,10 @@ namespace KillConfirmGameBar.Controls
             }
 
             string action = assetName.Trim().ToLowerInvariant();
-            string badge = SupportsWeaponBadgeForAsset(action) ? NormalizeWeaponBadgeKey(weaponBadgeKey) : string.Empty;
+            string badge = ResolveCodeBadge(action, weaponBadgeKey);
             CodeKillCache.TryGetValue(GetCodeKillCacheKey(action, badge), out Code2KillAsset cached);
             PlayInternal(progress => LoadCodeKillAssetAsync(action, badge, progress), false,
-                cached == null ? null : CreateCodeKillAnimationAsset(cached));
+                cached == null ? null : CreateCodeKillAnimationAsset(cached), source);
         }
 
         public void PlayNativeValorantKill(string packKey, int killCount, bool isHeadshot)

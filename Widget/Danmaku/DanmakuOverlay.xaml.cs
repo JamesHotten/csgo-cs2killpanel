@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 using KillConfirmGameBar.Danmaku.Engine;
 using KillConfirmGameBar.Services;
 using Microsoft.Graphics.Canvas.Text;
-using Microsoft.Graphics.Canvas.UI.Xaml;
+using Microsoft.Graphics.Canvas;
 using Windows.Foundation;
 using Windows.UI;
 using Windows.UI.Core;
@@ -55,6 +55,8 @@ namespace KillConfirmGameBar.Danmaku
         private bool _lastSpawnWasEvent;
         private int _nextLaneIndex;
         private bool _isLoaded;
+        private bool _widgetDetached;
+        private readonly KillConfirmGameBar.Controls.WidgetSurface DanmakuCanvas;
         private bool _isPoolDrainRunning;
         private bool _isRendering;
         private CanvasTextFormat _cachedTextFormat;
@@ -68,6 +70,7 @@ namespace KillConfirmGameBar.Danmaku
         public DanmakuOverlay()
         {
             InitializeComponent();
+            DanmakuCanvas = new KillConfirmGameBar.Controls.WidgetSurface(DanmakuHost, OnDanmakuCanvasDraw);
             _uiDispatcher = Dispatcher;
             Loaded += OnLoaded;
             Unloaded += OnUnloaded;
@@ -75,6 +78,7 @@ namespace KillConfirmGameBar.Danmaku
 
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
+            if (_widgetDetached || _isLoaded) return;
             _isLoaded = true;
 
             DanmakuSessionController.Instance.MessageDispatched -= OnSessionMessageDispatched;
@@ -95,8 +99,21 @@ namespace KillConfirmGameBar.Danmaku
             DanmakuSettingsStore.EventTestRequested += OnEventTestRequested;
         }
 
+        // Only a permanent widget shutdown owns the Win2D canvas. Ordinary
+        // unloading (e.g. reparenting a preview) must remain reversible.
+        internal void DetachWidgetCanvas()
+        {
+            if (_widgetDetached) return;
+            _widgetDetached = true;
+            Loaded -= OnLoaded;
+            Unloaded -= OnUnloaded;
+            try { OnUnloaded(this, null); }
+            finally { DanmakuCanvas.Detach(); }
+        }
+
         private void OnUnloaded(object sender, RoutedEventArgs e)
         {
+            if (!_isLoaded) return;
             _isLoaded = false;
             DanmakuSessionController.Instance.MessageDispatched -= OnSessionMessageDispatched;
             DanmakuSessionController.Instance.SessionEnding -= OnSessionEnding;
@@ -384,7 +401,7 @@ namespace KillConfirmGameBar.Danmaku
             _animationStopwatch.Stop();
             _lastSpawnTimeMs = 0;
             _lastSpawnWasEvent = false;
-            DanmakuCanvas.Invalidate();
+            if (!_widgetDetached) DanmakuCanvas.Invalidate();
         }
 
         private void OnCompositionRendering(object sender, object e)
@@ -608,7 +625,7 @@ namespace KillConfirmGameBar.Danmaku
             try
             {
                 using (var layout = new CanvasTextLayout(
-                    DanmakuCanvas,
+                    CanvasDevice.GetSharedDevice(),
                     text,
                     _cachedTextFormat,
                     0,
@@ -695,9 +712,8 @@ namespace KillConfirmGameBar.Danmaku
             return bestCandidate;
         }
 
-        private void OnDanmakuCanvasDraw(CanvasControl sender, CanvasDrawEventArgs args)
+        private void OnDanmakuCanvasDraw(CanvasDrawingSession session)
         {
-            var session = args.DrawingSession;
             session.Clear(Colors.Transparent);
 
             CanvasTextFormat format = _cachedTextFormat;

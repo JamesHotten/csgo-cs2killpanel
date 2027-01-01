@@ -24,10 +24,13 @@ impl PackManifest {
                 .get(slot)
                 .is_some_and(|files| !files.as_slice().is_empty())
         };
-        if !ctx.play_main_audio {
+        let kind = ctx.event_kind.as_deref().unwrap_or_default();
+        // Live objectives have no main combat animation, unlike preview events.
+        if !ctx.play_main_audio
+            && !(ctx.event_channel == EventChannel::Economy && kind == "bomb_defuse")
+        {
             return None;
         }
-        let kind = ctx.event_kind.as_deref().unwrap_or_default();
         if matches!(kind, "podi" | "bomb_defuse" | "lol_structure") && has("podi") {
             return Some("podi".into());
         }

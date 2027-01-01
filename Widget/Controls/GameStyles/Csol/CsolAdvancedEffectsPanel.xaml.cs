@@ -58,13 +58,14 @@ namespace KillConfirmGameBar.Controls.GameStyles
             PriorityStreakItem.Content = isChinese ? "连杀优先" : "Kill-streak first";
             FirstKillIconLabel.Text = isChinese ? "首杀图标" : "First-kill icon";
             LastKillIconLabel.Text = isChinese ? "尾杀图标" : "Last-kill icon";
+            LastKillIconLastKillItem.Content = isChinese ? "尾杀 (LAST KILL)" : "LAST KILL";
             FirstKillIconRevengeItem.Content = isChinese ? "复仇" : "Revenge";
             FirstKillIconFirstKillItem.Content = isChinese ? "首杀" : "First kill";
             LastKillIconRevengeItem.Content = isChinese ? "复仇" : "Revenge";
             LastKillIconFirstKillItem.Content = isChinese ? "首杀" : "First kill";
             LastKillAudioLabel.Text = isChinese ? "尾杀语音" : "Last-kill audio";
-            LastKillSpecialAudioItem.Content = isChinese ? "尾杀音效" : "Last-kill sound";
-            LastKillNormalAudioItem.Content = isChinese ? "正常击杀音效" : "Normal kill sound";
+            LastKillSpecialAudioItem.Content = isChinese ? "尾杀专用（默认复仇）" : "Special (default: Revenge)";
+            LastKillNormalAudioItem.Content = isChinese ? "按连杀与特殊优先级" : "Streak / special priority";
             AdvancedEffectsPanelSupport.ApplyKillMarkLanguage(VisualEffectsTitle, KillMarkEffectLabel, KillMarkEffectToggle, isChinese);
         }
 
@@ -90,7 +91,7 @@ namespace KillConfirmGameBar.Controls.GameStyles
 
         public string GetLastKillIcon(string fallback)
         {
-            return NormalizeIcon(ReadTaggedItem(LastKillIconSelector, fallback), fallback);
+            return NormalizeIcon(ReadTaggedItem(LastKillIconSelector, fallback), CsolVoiceSettingsStore.LastKillIcon);
         }
 
         public bool GetLastKillSpecialAudio(bool fallback)
@@ -132,8 +133,8 @@ namespace KillConfirmGameBar.Controls.GameStyles
                     CsolVoiceSettingsStore.FirstKillIcon);
                 SelectTaggedItem(
                     LastKillIconSelector,
-                    NormalizeIcon(lastKillIcon, CsolVoiceSettingsStore.RevengeIcon),
-                    CsolVoiceSettingsStore.RevengeIcon);
+                    NormalizeIcon(lastKillIcon, CsolVoiceSettingsStore.LastKillIcon),
+                    CsolVoiceSettingsStore.LastKillIcon);
             }
             finally
             {
@@ -159,7 +160,7 @@ namespace KillConfirmGameBar.Controls.GameStyles
                 StreakEditor.SelectValue(SharedStreakSettingsStore.LifeMode);
                 SelectTaggedItem(PrioritySelector, "streak", "streak");
                 SelectTaggedItem(FirstKillIconSelector, CsolVoiceSettingsStore.FirstKillIcon, CsolVoiceSettingsStore.FirstKillIcon);
-                SelectTaggedItem(LastKillIconSelector, CsolVoiceSettingsStore.RevengeIcon, CsolVoiceSettingsStore.RevengeIcon);
+                SelectTaggedItem(LastKillIconSelector, CsolVoiceSettingsStore.LastKillIcon, CsolVoiceSettingsStore.LastKillIcon);
                 SelectTaggedItem(LastKillAudioSelector, "normal", "normal");
                 SetKillMarkEnabled(false);
             }

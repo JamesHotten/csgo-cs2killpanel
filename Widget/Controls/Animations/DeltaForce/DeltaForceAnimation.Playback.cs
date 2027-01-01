@@ -14,7 +14,7 @@ namespace KillConfirmGameBar.Controls
 {
     public sealed partial class KillConfirmAnimation
     {
-        public void PlayDeltaForceKill(int killCount, bool isHeadshot, bool isKnifeKill, bool isAssist, string playerName, string weaponLabel, int moneyReward, string eventKind, int roundNumber, int moneyEpoch)
+        public void PlayDeltaForceKill(int killCount, bool isHeadshot, bool isKnifeKill, bool isAssist, string playerName, string weaponLabel, int moneyReward, string eventKind, int roundNumber, int moneyEpoch, bool isWallshot = false)
         {
             PrepareDeltaForceHudPlayback();
             AddDeltaForceEvent(
@@ -27,9 +27,20 @@ namespace KillConfirmGameBar.Controls
                 Math.Max(0, moneyReward),
                 NormalizeBattlefieldEventKind(isAssist, eventKind),
                 Math.Max(0, roundNumber),
-                Math.Max(0, moneyEpoch));
+                Math.Max(0, moneyEpoch),
+                isWallshot);
         }
 
+
+        internal void ShowDeltaForceTeamBonus(string label, int reward, int roundNumber, int moneyEpoch)
+        {
+            PrepareDeltaForceHudPlayback();
+            double now = _playbackClock.Elapsed.TotalMilliseconds;
+            AddBattlefieldMoneyReward("deltaforce", reward, roundNumber, moneyEpoch, now);
+            QueueDeltaForceFeedEvent(label, reward, now, SpriteCanvas.AfterNextDraw);
+            SpriteCanvas.AfterNextDraw = null;
+            SpriteCanvas.Invalidate();
+        }
 
         private void PrepareDeltaForceHudPlayback()
         {
@@ -68,18 +79,26 @@ namespace KillConfirmGameBar.Controls
             }
         }
 
-        private async void AddDeltaForceEvent(int killCount, bool isHeadshot, bool isKnifeKill, bool isAssist, string playerName, string weaponName, int reward, string eventKind, int roundNumber, int moneyEpoch)
+        private async void AddDeltaForceEvent(int killCount, bool isHeadshot, bool isKnifeKill, bool isAssist, string playerName, string weaponName, int reward, string eventKind, int roundNumber, int moneyEpoch, bool isWallshot)
         {
             double now = _playbackClock.IsRunning ? _playbackClock.Elapsed.TotalMilliseconds : 0;
             int moneyReward = NormalizeBattlefieldMoneyReward(reward);
             AddBattlefieldMoneyReward("deltaforce", moneyReward, roundNumber, moneyEpoch, now);
 
-            string feedLabel = BuildDeltaForceFeedLabel(isHeadshot, isKnifeKill, isAssist, eventKind);
-            QueueDeltaForceFeedEvent(feedLabel, moneyReward, now);
+            string feedLabel = BuildDeltaForceFeedLabel(isHeadshot, isKnifeKill, isAssist, eventKind, isWallshot);
+            // The icon may still be loading. Queue the two distinct reward
+            // rows immediately and bind their diagnostics to the actual text.
+            Action firstDraw = null;
+            if (IsObjectiveBonusEvent(eventKind) || IsRoundBonusEvent(eventKind))
+            {
+                firstDraw = SpriteCanvas.AfterNextDraw;
+                SpriteCanvas.AfterNextDraw = null;
+            }
+            QueueDeltaForceFeedEvent(feedLabel, moneyReward, now, firstDraw);
+            SpriteCanvas.Invalidate();
 
             if (IsRoundBonusEvent(eventKind))
             {
-                SpriteCanvas.Invalidate();
                 return;
             }
 
@@ -109,7 +128,7 @@ namespace KillConfirmGameBar.Controls
             SpriteCanvas.Invalidate();
         }
 
-        private void QueueDeltaForceFeedEvent(string label, int reward, double now)
+        private void QueueDeltaForceFeedEvent(string label, int reward, double now, Action firstDraw)
         {
             for (int i = 0; i < _deltaForceHudState.FeedItems.Count; i++)
             {
@@ -121,13 +140,14 @@ namespace KillConfirmGameBar.Controls
                     && now - item.StartTimeMs <= DeltaForceBonusMergeWindowMs)
                 {
                     item.MergeReward(reward, now);
+                    item.FirstTextDraw += firstDraw;
                     _deltaForceHudState.NextFeedFadeTimeMs = now + DeltaForceBonusDisplayMs;
                     return;
                 }
             }
 
             _deltaForceHudState.PendingFeedItems.Enqueue(
-                new DeltaForceFeedItem(label, reward));
+                new DeltaForceFeedItem(label, reward) { FirstTextDraw = firstDraw });
         }
 
         private static string GetDeltaForceIconFileName(
@@ -157,7 +177,8 @@ namespace KillConfirmGameBar.Controls
             bool isHeadshot,
             bool isKnifeKill,
             bool isAssist,
-            string eventKind)
+            string eventKind,
+            bool isWallshot = false)
         {
             if (IsRoundBonusEvent(eventKind))
             {
@@ -172,6 +193,11 @@ namespace KillConfirmGameBar.Controls
             if (isAssist)
             {
                 return "助攻";
+            }
+
+            if (isWallshot && !isKnifeKill)
+            {
+                return isHeadshot ? "穿墙爆头" : "穿墙击杀";
             }
 
             if (isHeadshot)
